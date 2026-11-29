@@ -37,6 +37,14 @@
     </div>
     <div class="toolbar-row toolbar-controls">
     <select id="doc-select" aria-label="Active document"></select>
+    <button id="search-chat" class="pin" type="button" aria-label="Search conversation"
+      aria-expanded="false" aria-controls="chat-search" aria-keyshortcuts="Control+F Meta+F"
+      title="Search conversation (Ctrl+F)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </svg>
+    </button>
     <details class="agent-settings">
       <summary class="pin" title="Agent settings">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -108,6 +116,23 @@
   </div>
 
   <div class="chat-wrap">
+    <div id="chat-search" class="chat-search" role="search" aria-label="Search conversation" hidden>
+      <input id="chat-search-input" class="chat-search-input" type="search" aria-label="Search conversation"
+        aria-controls="chat" placeholder="Search chat" autocomplete="off" spellcheck="false" />
+      <!-- The polite status announces result changes without moving focus. -->
+      <span id="chat-search-count" class="chat-search-count" role="status" aria-live="polite" aria-atomic="true"></span>
+      <button id="chat-search-prev" class="pin" type="button" aria-label="Previous match"
+        title="Previous match (Shift+Enter)" disabled>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6" /></svg>
+      </button>
+      <button id="chat-search-next" class="pin" type="button" aria-label="Next match"
+        title="Next match (Enter)" disabled>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      <button id="chat-search-close" class="pin" type="button" aria-label="Close search" title="Close search (Esc)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+      </button>
+    </div>
     <main id="chat" aria-live="polite"></main>
     <nav id="scroll-ticks" class="scroll-ticks" aria-label="Conversation questions"></nav>
   </div>

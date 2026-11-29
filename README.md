@@ -57,6 +57,8 @@ Node.js is **not** required to run a packaged release.
 - Follow streamed replies and agent operations, cancel a run, and see the
   latest agent-reported context usage above the composer.
 - Return to per-document conversations and export conversation history.
+- Search chat messages with Ctrl/Cmd+F, then jump between highlighted matches
+  with Enter and Shift+Enter.
 - Review a PDF without modifying it, then download a self-contained report.
 
 ## Documentation

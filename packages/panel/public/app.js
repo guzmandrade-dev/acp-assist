@@ -46,6 +46,7 @@ import './review.js';
 import './pdf.js';
 
 import { setupUpdateRow } from './update.js';
+import { setupChatSearch } from './chat-search.js';
 
 // Refresh the editor context (active document tab + selection indicator) only
 // when the user interacts with the composer — never on a timer. Every pipe
@@ -192,6 +193,7 @@ function setupTargetAppPicker() {
 }
 
 function start() {
+  setupChatSearch();
   setupAppSwitcher();
   setupTargetAppPicker();
   setupUpdateRow();
