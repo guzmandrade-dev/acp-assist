@@ -44,8 +44,9 @@ in `resources/`.
 - The LibreOffice sidebar reads the usual `companion.json` discovery
   record; the unified app writes it with `?app=libreoffice` in the URL
   and the app-scoped token.
-- The window floats over whichever bundled editor is focused
-  (LyX / soffice / editors).
+- On Windows, the pin control floats the window over whichever bundled editor
+  is focused (LyX / soffice / editors); on Linux/macOS it uses ordinary
+  always-on-top window behavior.
 - Fourth switcher entry **PDF Review** (`?app=pdf`): a prose-only chat
   about a read-only PDF, with the conversation keyed by the PDF path
   (`history/pdf/`). PDFs are opened at their REAL filesystem path —

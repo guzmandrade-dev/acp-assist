@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ACP Assist — Copilot-style assistants for LyX, LibreOffice, and ONLYOFFICE</title>
-<meta name="description" content="ACP Assist provides floating LLM assistant panels for LyX, LibreOffice, and ONLYOFFICE Desktop Editors. All reasoning is delegated to an external agent over the Agent Client Protocol (ACP); there is no LLM and no API key inside these apps.">
-<link rel="icon" type="image/svg+xml" href="logo-lyx.svg">
+<title>ACP Assist — One AI companion for LyX, LibreOffice, ONLYOFFICE, and PDF review</title>
+<meta name="description" content="One floating desktop companion for LyX, LibreOffice, ONLYOFFICE, and structured PDF review. Bring an external agent over the Agent Client Protocol (ACP); no bundled LLM or app-specific API key.">
+<link rel="icon" type="image/svg+xml" href="logo-acp.svg">
 <style>
   :root {
     --text: #1f2937;
@@ -28,6 +28,23 @@
   }
   a { color: var(--accent); }
   a:hover { color: var(--accent-dark); }
+  a:focus-visible, video:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 4px;
+  }
+  .skip-link {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 8px 12px;
+    background: var(--bg);
+    transform: translateY(-160%);
+    z-index: 1;
+  }
+  .skip-link:focus { transform: translateY(0); }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
 
   /* Header */
   .site-header {
@@ -180,16 +197,17 @@
 </head>
 <body>
 
+<a class="skip-link" href="#main">Skip to main content</a>
 <header class="site-header">
   <div class="wrap">
     <a class="site-name" href=".">
-      <img src="logo-lyx.svg" alt=""> ACP Assist
+      <img src="logo-acp.svg" alt=""> ACP Assist
     </a>
-    <nav class="site-nav">
-      <a href="#apps">Apps</a>
-      <a href="#how-it-works">How it works</a>
-      <a href="#demo">Demo</a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="#modes">Modes</a>
       <a href="#get-started">Get started</a>
+      <a href="#documentation">Documentation</a>
+      <a href="#demo">Demos</a>
       <a href="https://github.com/guzmandrade-dev/acp-assist">GitHub</a>
     </nav>
   </div>
@@ -197,31 +215,29 @@
 
 <div class="hero">
   <div class="wrap">
-    <h1>AI assistants that write into LyX, LibreOffice, and ONLYOFFICE</h1>
+    <h1>One AI companion for your documents</h1>
     <p>
-      ACP Assist is <strong>one floating companion app</strong> — switch between
-      LyX, LibreOffice, and ONLYOFFICE with the in-app switcher — that reads
-      your document, chats, and writes directly into the live editor document.
-      One installer covers all three editors. All reasoning is delegated to an
-      external agent you already trust — there is no LLM and no API key inside
-      the app.
+      Chat with and edit LyX, LibreOffice, and ONLYOFFICE documents, or review
+      a PDF, from one floating desktop app. Bring the ACP-compatible agent you
+      already use; ACP Assist supplies the document context and editor
+      integration, not a bundled LLM or another API key.
     </p>
     <div class="cta">
-      <a class="btn btn-primary" href="#get-started">Get started</a>
-      <a class="btn btn-secondary" href="https://github.com/guzmandrade-dev/acp-assist">View on GitHub</a>
+      <a class="btn btn-primary" href="https://github.com/guzmandrade-dev/acp-assist/releases">Download ACP Assist</a>
+      <a class="btn btn-secondary" href="https://github.com/guzmandrade-dev/acp-assist#readme">Read the documentation</a>
     </div>
   </div>
 </div>
 
-<main>
+<main id="main" tabindex="-1">
 
-<section id="apps">
+<section id="modes">
   <div class="wrap">
-    <h2>Apps</h2>
-    <p class="lead">One desktop app — <strong>ACP Assist</strong> — with an in-app switcher for the three editors below. The architecture is the same for each: the editor stays the single writer of truth, and the panel is a quiet chat surface that floats beside the document.</p>
+    <h2>One app, four modes</h2>
+    <p class="lead">Switch modes in the toolbar. Each editor and document keeps its own conversation history, and every editor remains the single writer of truth.</p>
     <div class="app-list">
       <div class="app">
-        <h3><img src="logo-lyx.svg" alt=""> LyX ACP Assist</h3>
+        <h3><img src="logo-lyx.svg" alt=""> LyX</h3>
         <p>
           An assistant for <a href="https://www.lyx.org/">LyX</a>. It writes through
           the LyXServer named pipe and the <code>application/x-lyx</code> clipboard
@@ -233,10 +249,10 @@
           <li>Read-only <code>.lyx</code> parser builds the agent's context</li>
           <li>Every paste is verified against the document before it happens</li>
         </ul>
-        <p><a href="https://github.com/guzmandrade-dev/acp-assist/tree/main/apps/lyx">LyX ACP Assist README →</a></p>
+        <p><a href="https://github.com/guzmandrade-dev/acp-assist/tree/main/apps/lyx">LyX setup and action guide →</a></p>
       </div>
       <div class="app">
-        <h3><img src="logo-libreoffice.svg" alt=""> LibreOffice ACP Assist</h3>
+        <h3><img src="logo-libreoffice.svg" alt=""> LibreOffice</h3>
         <p>
           An assistant for <a href="https://www.libreoffice.org/">LibreOffice</a>
           — Writer, Calc, and Impress — via a small in-process UNO bridge
@@ -248,10 +264,10 @@
           <li>Multiple LibreOffice instances supported</li>
           <li>Live selection and cursor events update the panel</li>
         </ul>
-        <p><a href="https://github.com/guzmandrade-dev/acp-assist/tree/main/apps/libreoffice">LibreOffice ACP Assist README →</a></p>
+        <p><a href="https://github.com/guzmandrade-dev/acp-assist/tree/main/apps/libreoffice">LibreOffice setup and action guide →</a></p>
       </div>
       <div class="app">
-        <h3><img src="logo-onlyoffice.svg" alt=""> ONLYOFFICE ACP Assist</h3>
+        <h3><img src="logo-onlyoffice.svg" alt=""> ONLYOFFICE</h3>
         <p>
           An assistant for <a href="https://www.onlyoffice.com/desktop.aspx">ONLYOFFICE
           Desktop Editors</a> — Documents, Spreadsheets, and Presentations — via a
@@ -264,7 +280,21 @@
             (the <code>acp-bridge.plugin</code> asset on each release)</li>
           <li>Tables, images, comments, page breaks, links, and real lists in Documents</li>
         </ul>
-        <p><a href="https://github.com/guzmandrade-dev/acp-assist/tree/main/apps/onlyoffice">ONLYOFFICE ACP Assist README →</a></p>
+        <p><a href="https://github.com/guzmandrade-dev/acp-assist/tree/main/apps/onlyoffice">ONLYOFFICE setup and action guide →</a></p>
+      </div>
+      <div class="app">
+        <h3>PDF Review</h3>
+        <p>
+          Discuss a PDF without changing it. Generate a structured, page-grounded
+          review, jump to suggestions in your viewer, and download a
+          self-contained HTML report with its JSON data.
+        </p>
+        <ul>
+          <li>Read-only chat and history keyed to the PDF</li>
+          <li>Optional page images for visual review context</li>
+          <li>No editor bridge required</li>
+        </ul>
+        <p><a href="https://github.com/guzmandrade-dev/acp-assist/tree/main/apps/acp-assist">Unified app and PDF Review guide →</a></p>
       </div>
     </div>
   </div>
@@ -273,78 +303,52 @@
 <section id="how-it-works">
   <div class="wrap">
     <h2>How it works</h2>
-    <p class="lead">One input box, agent-decided intent. The document is never touched behind the editor's back.</p>
+    <p class="lead">You bring the agent. ACP Assist brings the document context and a safe path back into the editor.</p>
     <ol class="steps">
       <li>
-        <strong>The editor stays the single writer of truth.</strong>
-        The app never writes the document file directly. For LyX, inserts are
-        pasted through LyX itself; for LibreOffice, every operation goes through
-        UNO in a single undo transaction; for ONLYOFFICE, an in-editor plugin
-        applies each op through the Office JavaScript API.
+        <strong>Choose a mode and open a document.</strong>
+        The app reads the active document, selection, sheet, or slides and
+        keeps conversations separate per document.
       </li>
       <li>
-        <strong>You type one message.</strong> The agent decides whether to reply
-        in chat or edit the document, and ends its reply with a small action tag
-        the app executes mechanically:
+        <strong>Ask a question or request an edit.</strong>
+        Your configured ACP agent decides whether to answer in chat or return
+        an editor action. While it works, the panel shows streamed replies,
+        current tool operations, and elapsed time.
       </li>
       <li>
-        <strong>Edits are confirmed quietly and are undoable.</strong>
-        Applied edits are confirmed under the reply ("Inserted after [p5]") and
-        every edit is one undo step.
+        <strong>Review the result in your editor.</strong>
+        LyX performs inserts through its own paste path, LibreOffice through
+        UNO, and ONLYOFFICE through its plugin API. PDF Review never edits the
+        PDF. The editor guides below list the exact actions and limitations.
       </li>
     </ol>
-    <table class="actions">
-      <thead>
-        <tr><th>Action</th><th>Effect</th></tr>
-      </thead>
-      <tbody>
-        <tr><td><code>[ACTION: none]</code></td><td>Prose reply; document untouched</td></tr>
-        <tr><td><code>[ACTION: insert]</code></td><td>Paste at the cursor</td></tr>
-        <tr><td><code>[ACTION: insert-after pN]</code></td><td>Insert new paragraph(s) after <code>[pN]</code></td></tr>
-        <tr><td><code>[ACTION: rewrite]</code></td><td>Replace the active selection</td></tr>
-        <tr><td><code>[ACTION: rewrite-at pN]</code></td><td>Replace paragraph <code>[pN]</code> (verified first)</td></tr>
-        <tr><td><code>[ACTION: delete-at pN]</code></td><td>Delete paragraph <code>[pN]</code></td></tr>
-        <tr><td><code>[ACTION: move pN pM]</code></td><td>Move paragraph <code>[pN]</code> to after <code>[pM]</code></td></tr>
-        <tr><td><code>[ACTION: insert-table pN]</code></td><td>Insert a table after <code>[pN]</code> (markdown table in the block; <code>p0</code> = document start) — Writer, LibreOffice &amp; ONLYOFFICE</td></tr>
-        <tr><td><code>[ACTION: insert-image pN]</code></td><td>Insert an image after <code>[pN]</code> (URL or pasted image; sized automatically) — Writer &amp; Presentations, LibreOffice &amp; ONLYOFFICE</td></tr>
-        <tr><td><code>[ACTION: add-comment pN]</code></td><td>Attach a comment to paragraph <code>[pN]</code> — Writer, LibreOffice &amp; ONLYOFFICE</td></tr>
-        <tr><td><code>[ACTION: page-break pN]</code></td><td>Start paragraph <code>[pN]</code> on a new page — Writer, LibreOffice &amp; ONLYOFFICE</td></tr>
-      </tbody>
-    </table>
     <p>
-      The LibreOffice and ONLYOFFICE apps add module-specific actions —
-      <code>write-cells</code>, <code>insert-rows</code>, <code>insert-cols</code>,
-      <code>format-cells</code> (cell background/font styling:
-      <code>{bg=#fff2cc; bold}</code>) in Calc, and
-      <code>insert-after sN</code> / <code>rewrite-slide sN</code> /
-      <code>insert-image sN</code> / <code>set-background sN</code> in
-      Presentations. In Documents, content blocks also carry inline
-      <code>[text](url)</code> links, real <code>-</code>/<code>1.</code> lists,
-      tables, and images as above.
-    </p>
-    <p>
-      <strong>Bring your own agent.</strong> Any
-      <a href="https://agentclientprotocol.com/">Agent Client Protocol <img class="acp-inline" src="logo-acp.svg" alt="ACP"></a>-speaking
-      CLI works — <code>vibe-acp</code>, <code>copilot --acp</code>, or
-      <code>goose acp</code> — configurable at runtime in the app's agent settings.
+      Attachments, persistent per-document history, stop/cancel, undo where
+      supported, and agent-reported context usage are available from the same
+      panel. Any
+      <a href="https://agentclientprotocol.com/">Agent Client Protocol <img class="acp-inline" src="logo-acp.svg" alt="ACP"></a>-compatible
+      CLI can be configured in Agent settings, including <code>vibe-acp</code>,
+      <code>copilot --acp</code>, and <code>goose acp</code>.
     </p>
   </div>
 </section>
 
 <section id="demo">
   <div class="wrap">
-    <h2>Demo</h2>
+    <h2>Demos</h2>
     <h3>LyX ACP Assist</h3>
     <p>
       The app rewriting a selection, inserting a paragraph, and answering
       questions alongside a live LyX document:
     </p>
-    <video controls preload="metadata" src="https://github.com/user-attachments/assets/ce301d65-6185-4de0-8086-4a246bd8fc85">
+    <video controls preload="metadata" aria-label="LyX demonstration: rewriting a selection, inserting a paragraph, and answering questions" src="https://github.com/user-attachments/assets/ce301d65-6185-4de0-8086-4a246bd8fc85">
       Your browser does not support embedded video. Watch the demo in the
       <a href="https://github.com/guzmandrade-dev/acp-assist/tree/main/apps/lyx">LyX ACP Assist README</a>.
     </video>
     <h3>LibreOffice ACP Assist</h3>
-    <video controls preload="metadata" src="https://github.com/user-attachments/assets/d022ecfd-9af4-4eaa-a621-e748b3d4ea04">
+    <p>The app working alongside a live LibreOffice document:</p>
+    <video controls preload="metadata" aria-label="LibreOffice demonstration: working alongside a live document" src="https://github.com/user-attachments/assets/d022ecfd-9af4-4eaa-a621-e748b3d4ea04">
       Your browser does not support embedded video. Watch the demo in the
       <a href="https://github.com/guzmandrade-dev/acp-assist/tree/main/apps/libreoffice">LibreOffice ACP Assist README</a>.
     </video>
@@ -354,38 +358,77 @@
 <section id="get-started">
   <div class="wrap">
     <h2>Get started</h2>
-    <p class="lead">You need Node.js 22+, your editor (LyX 2.5+, LibreOffice, or ONLYOFFICE Desktop Editors), and an ACP agent CLI.</p>
-    <p>
-      Install once at the repository root, then run either app from its own
-      directory:
-    </p>
+    <p class="lead">Install the unified app and bring your own ACP agent. Node.js is only needed for source builds.</p>
+    <ol class="steps">
+      <li>
+        <strong>Download ACP Assist.</strong> Choose a Windows, macOS, or Linux
+        package from <a href="https://github.com/guzmandrade-dev/acp-assist/releases">Releases</a>.
+        Packages include NSIS/portable/ZIP on Windows, DMG/ZIP on macOS, and
+        AppImage/DEB/tar.gz on Linux.
+      </li>
+      <li>
+        <strong>Configure your agent.</strong> Install an ACP-compatible CLI,
+        then select its command in <strong>Agent settings</strong>. Your agent
+        handles provider authentication and model access.
+      </li>
+      <li>
+        <strong>Connect your editor, if needed.</strong> LyX uses its LyXServer
+        pipe and native clipboard integration. LibreOffice uses
+        <code>acp-bridge.oxt</code>; ONLYOFFICE uses
+        <code>acp-bridge.plugin</code>. Releases include both bridge files, and
+        the app bundles them as well. PDF Review needs no bridge.
+      </li>
+      <li>
+        <strong>Open a saved document and start chatting.</strong> Follow the
+        <a href="#documentation">editor guide</a> for detailed requirements,
+        setup, and current limitations.
+      </li>
+    </ol>
+    <h3>Build from source</h3>
+    <p>With Node.js 22 or newer:</p>
 <pre><code>git clone https://github.com/guzmandrade-dev/acp-assist.git
 cd acp-assist
-npm install
+npm ci
+npm start -w apps/acp-assist</code></pre>
+  </div>
+</section>
 
-cd apps/acp-assist   # the unified app (LyX + LibreOffice + ONLYOFFICE)
-npm start            # builds TypeScript and launches the companion</code></pre>
+<section id="documentation">
+  <div class="wrap">
+    <h2>Documentation</h2>
+    <p class="lead">One project, one documentation home. These guides hold the detailed setup and action vocabularies.</p>
+    <ul>
+      <li><a href="https://github.com/guzmandrade-dev/acp-assist#readme">Project overview, features, privacy, and development</a></li>
+      <li><a href="https://github.com/guzmandrade-dev/acp-assist/blob/main/apps/acp-assist/README.md">Unified app, updates, ports, and PDF Review</a></li>
+      <li><a href="https://github.com/guzmandrade-dev/acp-assist/blob/main/apps/lyx/README.md">LyX setup, requirements, actions, and platform status</a></li>
+      <li><a href="https://github.com/guzmandrade-dev/acp-assist/blob/main/apps/libreoffice/README.md">LibreOffice UNO bridge and Writer, Calc, and Impress actions</a></li>
+      <li><a href="https://github.com/guzmandrade-dev/acp-assist/blob/main/apps/onlyoffice/README.md">ONLYOFFICE plugin setup, actions, and limitations</a></li>
+    </ul>
     <p>
-      For ONLYOFFICE, also install the bridge plugin once: in Desktop Editors open
-      <strong>Plugins → Plugin Manager → Install plugin manually</strong> and pick
-      <code>acp-bridge.plugin</code> (attached to each
-      <a href="https://github.com/guzmandrade-dev/acp-assist/releases">release</a>,
-      or build it with <code>npm run package:plugin</code> in <code>apps/onlyoffice</code>).
-      The plugin connects to the companion on port <strong>8790</strong> by default —
-      if the app had to fall back to another port (shown in its window title when
-      8790 is taken), enter the same port in the plugin's settings. The app is
-      single-instance, so a second launch just focuses the existing window.
+      CI tests on Ubuntu and Windows and packages all three desktop operating
+      systems. Live LyX pipe/clipboard validation is currently documented on
+      Windows; Linux/macOS support is implemented, but live editor validation
+      remains a separate testing gap. Editor-specific caveats are listed in
+      each guide rather than hidden behind a general compatibility claim.
+    </p>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap">
+    <h2>Privacy and trust</h2>
+    <p>
+      ACP Assist sends document context, selections, conversation history, and
+      converted attachments to the external agent and model/provider you
+      configure. PDF Review can also send page text and optional page images.
+      Your agent and provider's credentials, retention, and data policies apply.
     </p>
     <p>
-      Open a saved document in your editor, select some text, and type a
-      message. The panel shows the active document, selection word count, and
-      connection status. No build needed for daily use: since v1.6.0 each
-      <a href="https://github.com/guzmandrade-dev/acp-assist/releases">release</a>
-      ships a single <strong>ACP Assist</strong> installer per OS (Windows, macOS,
-      Linux), plus the bridge files <code>acp-bridge.oxt</code> /
-      <code>acp-bridge.plugin</code> for editor-side install (the installer
-      bundles them too). Build locally with <code>npm run package</code> in
-      <code>apps/acp-assist</code>.
+      The local panel API uses per-app bearer tokens and loopback Host checks.
+      The ONLYOFFICE plugin uses separate loopback-only bridge endpoints. The
+      current ACP client auto-approves agent tool-permission requests and
+      permits agent-requested text-file reads, so use an agent you trust with
+      the documents you open.
     </p>
   </div>
 </section>
@@ -395,7 +438,8 @@ npm start            # builds TypeScript and launches the companion</code></pre>
 <footer class="site-footer">
   <div class="wrap">
     <span>ACP Assist — MIT license</span>
-    <nav>
+    <nav aria-label="Project links">
+      <a href="#documentation">Documentation</a> ·
       <a href="https://github.com/guzmandrade-dev/acp-assist">Source</a> ·
       <a href="https://github.com/guzmandrade-dev/acp-assist/releases">Releases</a> ·
       <a href="https://agentclientprotocol.com/" title="Agent Client Protocol"><img class="acp-inline" src="logo-acp.svg" alt="ACP"></a> ·

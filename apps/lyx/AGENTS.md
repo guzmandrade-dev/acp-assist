@@ -32,6 +32,31 @@ See that repo's README/AGENTS.md for conventions.
    suggestion quality but can never corrupt the document.
 3. **Selection context:** `copy` LFUN + read system clipboard.
 
+### Master/child documents (live-verified)
+
+- LyX's outline can show the headings of included children. Double-clicking a
+  chapter row opens that child in a separate tab; a healthy pipe's
+  `server-get-filename` and `server-get-layout` immediately switch to the child
+  (verified with a five-chapter master and Chapter 1).
+- App context is still scoped to the ACTIVE buffer only. `buildDocumentContext`
+  does not recursively expand `CommandInset include`; `[pN]` addresses and all
+  edits therefore refer only to the active file. The master can expose its raw
+  include directives when small, and an agent may read saved children with file
+  tools, but that is discovery on demand, not automatic project-wide context.
+  Verified end-to-end with `vibe-acp` on the five-chapter `Preliminal.lyx`
+  master: the agent listed all five includes, read Chapter 3 through the ACP
+  file bridge and shell tools, and returned its chapter plus four section
+  headings. That confirms agent-driven child reads, not include expansion.
+- LyX 2.5 tolerates noncanonical input that places `\begin_inset ...` after
+  prose on the same physical line (observed in citation insets), then writes the
+  prose and inset as separate blocks on save/export. Both parser modes accept
+  that input by splitting the prose prefix from the inset without inserting
+  synthetic lines; both nodes retain the original zero-based line index so
+  `L<line>` anchors remain stable. All six files of the real master/child test
+  document parsed strictly after this fix. LyX's canonical exports preserved
+  exported plain text byte-for-byte; its math writer also normalized eight
+  one-character subscripts such as `$p_i$` to `$p_{i}$`.
+
 ### Rejected / deferred alternatives
 
 - Standalone `.lyx` editor in Electron (rebuilds LyX, loses the actual editor).
@@ -936,6 +961,15 @@ dynamically:
 - Chat streams via SSE (`POST /chat/stream`, `data: {"text": ...}` frames,
   ending `{"done": true}`); agent updates have a 240s timeout so a stuck
   agent surfaces an error instead of hanging silently.
+- The ACP SDK's `ActiveSession.prompt()` resolves only at end-of-turn while
+  `nextUpdate()` reads a queue that fills concurrently. Never await the prompt
+  request before draining updates: doing so holds every thought/tool/text/usage
+  callback until the turn is over. Start the request, consume updates
+  immediately, then await its result on the queued stop message. A fixture
+  completion marker regression covers this ordering. Live `vibe-acp` verification
+  on the thesis master delivered first usage/thought/text/tool activity at
+  5.7/7.3/11.5/13.1 seconds respectively during a 59.5-second turn; availability
+  and cadence still depend on what the configured agent emits.
 
 ## Save-as conversation migration (2026-11-07)
 

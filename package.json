@@ -2,7 +2,7 @@
   "name": "acp-assist",
   "version": "1.18.0",
   "private": true,
-  "description": "ACP assistant companions for LyX and LibreOffice (monorepo: packages/core shared library + per-editor apps).",
+  "description": "One ACP assistant for LyX, LibreOffice, ONLYOFFICE and structured PDF review, with shared core and panel packages.",
   "type": "module",
   "workspaces": [
     "apps/*",

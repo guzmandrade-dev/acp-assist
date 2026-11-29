@@ -25,7 +25,9 @@ LyX's back, so no parser bug can ever corrupt the document:
 - **Read path:** the buffer is saved through LyX's own `buffer-write`, then the
   `.lyx` file is parsed from disk with a pure-TypeScript, read-only parser (a port
   of lq's grammar). Parsing exists only to build agent context and address content
-  ("paragraph 3 of Section 2.4" → `[p5]`).
+  ("paragraph 3 of Section 2.4" → `[p5]`). The reader also accepts noncanonical
+  input that LyX tolerates, such as prose and an inset start on one physical
+  line; LyX normalizes that serialization when it saves the document.
 - **Write path:** responses are written to the clipboard as `application/x-lyx` and
   pasted through the LyXServer named pipe — LyX itself performs every insertion,
   so formatting, insets, and cross-references stay intact.
@@ -54,6 +56,20 @@ block containing the two (or more) new paragraphs.
 Applied edits are confirmed quietly under the reply ("Inserted after [p5] · Undo
 edit") and every paste is verified against the document before it happens — a
 mis-targeted paste is refused, never applied.
+
+### Master documents and chapters
+
+ACP Assist follows LyX's **active buffer**. In a master document, double-click a
+chapter in LyX's outline to open it in its own tab; the panel then reads and
+addresses that chapter. `[pN]` addresses and edits always belong to the active
+file, never implicitly to another child.
+
+Opening the master does **not** automatically attach every included child's
+text or outline. The agent can inspect a saved child with its file tools when
+asked, but automatic include expansion and cross-file edits are not currently
+implemented. This keeps a large project's initial prompt bounded. Documents
+whose own body exceeds 16,000 characters are attached as an outline; the agent
+can read the saved active file for exact text when needed.
 
 ## Demo
 
@@ -166,8 +182,9 @@ clipboard fidelity, multi-edit loop) with `copilot --acp` as agents.
 Linux and macOS are supported in code — the clipboard adapters (wl-copy/xclip,
 NSPasteboard), the FIFO-based LyXServer client, layout-class discovery, and
 cross-platform packaging with CI are all implemented — but the live LyX
-round-trip has only been verified on Windows. The floating-on-top behavior is
-Windows-only for now (the window simply stays a normal window elsewhere).
+round-trip has only been verified on Windows. On Windows, the pin control
+follows the watched editor's focus; on Linux/macOS it uses ordinary
+always-on-top window behavior.
 Linux/macOS testers very welcome — especially the clipboard write → `paste`
 round-trip in LyX, since a failed custom-format write silently falls back to
 literal text.
