@@ -38,7 +38,7 @@ describe('shared panel assets', () => {
     for (const name of [
       'state.js', 'api.js', 'markdown.js', 'messages.js', 'typing.js',
       'status.js', 'save-consent.js', 'install.js', 'documents.js',
-      'events.js', 'conversation.js', 'attachments.js', 'review.js', 'pdf.js',
+      'events.js', 'conversation.js', 'attachments.js', 'review.js', 'pdf.js', 'usage.js',
     ]) {
       await expect(fs.access(path.join(dir, name))).resolves.toBeUndefined();
     }

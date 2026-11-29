@@ -31,7 +31,7 @@ export interface PromptOptions {
    */
   onThought?: (chunk: string) => void;
   /** Called with each tool-call lifecycle update the agent emits. */
-  onToolCall?: (tool: { title: string; status: string; kind: string }) => void;
+  onToolCall?: (tool: { id: string; title: string; status: string; kind: string }) => void;
   /**
    * Called with each usage_update the agent emits (context window fill +
    * optional cumulative cost). Agents that don't report usage simply
@@ -173,16 +173,40 @@ export class AcpClient {
       }
     };
 
-    await active.prompt(content);
+    // prompt() settles at end-of-turn; consume its update queue concurrently
+    // so thought/tool/text callbacks reach the panel while the agent works.
+    const sentAt = Date.now();
+    const promptResult = active.prompt(content);
     // First-chunk timings per prompt: tells apart "agent slow to start
     // streaming" from "no reasoning emitted at all" in the app console.
-    const sentAt = Date.now();
     let firstTextAt: number | null = null;
     let firstThoughtAt: number | null = null;
     let text = '';
+    const toolCalls = new Map<string, { id: string; title: string; status: string; kind: string }>();
+    const forwardToolCall = (patch: {
+      toolCallId: string;
+      title?: string | null;
+      status?: string | null;
+      kind?: string | null;
+    }) => {
+      if (!patch.toolCallId) return;
+      const previous = toolCalls.get(patch.toolCallId);
+      const tool = {
+        id: patch.toolCallId,
+        // ACP updates are patches: absent or null fields retain the last value.
+        title: patch.title ?? previous?.title ?? patch.toolCallId,
+        status: patch.status ?? previous?.status ?? 'in_progress',
+        kind: patch.kind ?? previous?.kind ?? 'execute',
+      };
+      toolCalls.set(tool.id, tool);
+      options.onToolCall?.(tool);
+    };
     for (;;) {
       const message = await nextWithTimeout();
-      if (message.kind === 'stop') return text;
+      if (message.kind === 'stop') {
+        await promptResult;
+        return text;
+      }
       const update = message.update;
       if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
         if (firstTextAt === null) {
@@ -197,18 +221,15 @@ export class AcpClient {
           console.log(`[acp] first agent_thought_chunk +${firstThoughtAt - sentAt}ms`);
         }
         options.onThought?.(update.content.text);
-      } else if (update.sessionUpdate === 'tool_call') {
-        const tool = update as unknown as {
-          toolCallId: string;
-          title?: string;
-          kind?: string;
-          status?: string;
-        };
-        options.onToolCall?.({
-          title: tool.title ?? tool.toolCallId,
-          status: tool.status ?? 'in_progress',
-          kind: tool.kind ?? 'execute',
-        });
+      } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+        forwardToolCall(
+          update as unknown as {
+            toolCallId: string;
+            title?: string | null;
+            kind?: string | null;
+            status?: string | null;
+          },
+        );
       } else if (update.sessionUpdate === 'usage_update') {
         options.onUsage?.({
           used: update.used,

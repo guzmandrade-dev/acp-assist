@@ -27,7 +27,8 @@ import {
 import { api } from './api.js';
 import { addMessage, addSystemMessage, scrollToBottomIfNear } from './messages.js';
 import { maybeSetBusyFromError, setBusy } from './status.js';
-import { showTyping, hideTyping, pushThought, resetThoughts, setTypingHint } from './typing.js';
+import { showTyping, hideTyping, pushThought, pushToolCall, resetThoughts, setTypingHint } from './typing.js';
+import { updateContextUsage } from './usage.js';
 
 /** PDF-review mode: the active PDF is the only review target. */
 const PDF_MODE = Boolean(CONFIG.pdfMode);
@@ -316,7 +317,12 @@ async function runReview() {
           streamed += String(payload.text);
         } else if (payload.tool) {
           const t = payload.tool;
-          log(t.status === 'completed' ? `Used ${t.title}` : `Using ${t.title}…`);
+          pushToolCall(t);
+          if (t.status === 'completed') log(`Used ${t.title}`);
+          else if (t.status === 'failed' || t.status === 'cancelled') log(`${t.title}: ${t.status}`);
+          else log(`Using ${t.title}…`);
+        } else if (payload.usage) {
+          updateContextUsage(payload.usage);
         } else if (payload.review) {
           hideTyping();
           renderReviewCard(textDiv, payload.review);

@@ -67,7 +67,9 @@ export function setTypingHint() {
 
 export function showTyping() {
   const t = ensureTypingIndicator();
-  if (!t.parentElement) chat.appendChild(t);
+  // New assistant bubbles and edit-step boundaries must not strand the clock
+  // above the reply. Moving the existing node also preserves its timer/state.
+  if (chat.lastElementChild !== t) chat.appendChild(t);
   t.hidden = false;
   setTypingHint();
   if (!state.typingTimer) {
@@ -97,18 +99,19 @@ export function scheduleTypingResume() {
   }, 1000);
 }
 
-// --- streaming thought line --------------------------------------------------
-// Agents that expose reasoning send agent_thought_chunk updates; the server
-// forwards them as {"thought"} frames. Only a tail is rendered — the last
-// non-empty line, truncated — because the full text scrolls far too fast
-// to read and is not meant to be read; it is a liveness signal.
+// --- streaming activity line -------------------------------------------------
+// Prefer the current tool operation when available; otherwise show a short
+// tail of agent_thought_chunk updates. Both are liveness signals, not a log.
 const THOUGHT_BUF_MAX = 8000; // chars of thought kept (tail is all we show)
 const THOUGHT_LINE_MAX = 140; // chars rendered per line
 let thoughtBuf = '';
+const activeTools = new Map();
+const TERMINAL_TOOL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
-/** Drop the accumulated thought (called when a new turn/agent step starts). */
+/** Drop transient activity when a new turn or agent step starts. */
 export function resetThoughts() {
   thoughtBuf = '';
+  activeTools.clear();
   state.typingIndicator?.querySelector('.typing-thought')?.remove();
 }
 
@@ -126,25 +129,46 @@ function thoughtSnippet() {
   return line;
 }
 
-/**
- * Accumulate one streamed thought chunk and update the indicator's thought
- * line. Cheap enough to run per chunk (a textContent write, no re-render).
- */
-export function pushThought(chunk) {
-  thoughtBuf += chunk;
-  if (thoughtBuf.length > THOUGHT_BUF_MAX) thoughtBuf = thoughtBuf.slice(-THOUGHT_BUF_MAX);
-  const snippet = thoughtSnippet();
-  if (!snippet) return;
+function renderActivity() {
   const t = ensureTypingIndicator();
+  const tools = [...activeTools.values()];
+  const latestTool = tools.at(-1);
+  let snippet = thoughtSnippet();
+  if (latestTool) {
+    snippet = latestTool.title + (tools.length > 1 ? ` · ${tools.length} active` : '');
+  }
   let line = t.querySelector('.typing-thought');
+  if (!snippet) {
+    line?.remove();
+    return;
+  }
+  if (snippet.length > THOUGHT_LINE_MAX) snippet = snippet.slice(0, THOUGHT_LINE_MAX - 1) + '…';
   if (!line) {
     line = document.createElement('span');
     line.className = 'typing-thought';
-    // The sr-only "Agent is thinking" already announces the state; the
-    // streaming tail is visual-only and would spam a screen reader.
+    // The sr-only "Agent is thinking" already announces the state; rapidly
+    // changing tool/thought text is visual-only to avoid screen-reader spam.
     line.setAttribute('aria-hidden', 'true');
     t.appendChild(line);
   }
   line.textContent = snippet;
+  line.title = snippet;
   scrollToBottomIfNear();
+}
+
+/** Accumulate a thought chunk and show it when no tool operation is active. */
+export function pushThought(chunk) {
+  thoughtBuf += chunk;
+  if (thoughtBuf.length > THOUGHT_BUF_MAX) thoughtBuf = thoughtBuf.slice(-THOUGHT_BUF_MAX);
+  renderActivity();
+}
+
+/** Track ACP tool patches by ID so completed work no longer looks active. */
+export function pushToolCall(tool) {
+  const id = String(tool.id ?? tool.title ?? 'tool');
+  const title = String(tool.title ?? id);
+  if (TERMINAL_TOOL_STATUSES.has(tool.status)) activeTools.delete(id);
+  else activeTools.set(id, { title });
+  renderActivity();
+  showTyping();
 }

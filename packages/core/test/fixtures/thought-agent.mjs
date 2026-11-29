@@ -1,7 +1,8 @@
 // Fixture ACP agent for acp-client.test.ts: on session/prompt it streams
-// two agent_thought_chunk updates, then two agent_message_chunk updates,
-// and ends the turn. Spawned as a real child process by AcpClient.
+// thought chunks, tool-call lifecycle patches, usage and message chunks,
+// then ends the turn. Spawned as a real child process by AcpClient.
 import { Readable, Writable } from 'node:stream';
+import { writeFile } from 'node:fs/promises';
 import { agent, ndJsonStream } from '@agentclientprotocol/sdk';
 
 const app = agent({ name: 'thought-agent-fixture' });
@@ -20,6 +21,23 @@ app.onRequest('session/prompt', async (ctx) => {
     content: { type: 'text', text: 'Deciding on the reply.' },
   });
   await send({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'read-document',
+    title: 'Reading document',
+    kind: 'read',
+    status: 'pending',
+  });
+  await send({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'read-document',
+    status: 'completed',
+  });
+  await send({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'update-only',
+    status: 'failed',
+  });
+  await send({
     sessionUpdate: 'usage_update',
     used: 12345,
     size: 200000,
@@ -33,6 +51,9 @@ app.onRequest('session/prompt', async (ctx) => {
     sessionUpdate: 'agent_message_chunk',
     content: { type: 'text', text: 'the reply.' },
   });
+  if (process.env.ACP_TEST_COMPLETION_FILE) {
+    await writeFile(process.env.ACP_TEST_COMPLETION_FILE, 'complete');
+  }
   return { stopReason: 'end_turn' };
 });
 

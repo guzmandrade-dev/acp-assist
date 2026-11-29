@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { parse, type ParseError } from 'jsonc-parser';
 import JSZip from 'jszip';
 import type { ContentBlock } from '@agentclientprotocol/sdk';
-import type { AgentRunner } from './types.js';
+import type { AgentRunner, UsageInfo } from './types.js';
 import { formatPageList } from './pdf.js';
 
 export const suggestionSchema = z.object({
@@ -175,7 +175,8 @@ export interface ReviewRunHooks {
   onChunk?: (chunk: string) => void;
   /** Reasoning chunks, streamed to the panel as {"thought"}. */
   onThought?: (chunk: string) => void;
-  onToolCall?: (tool: { title: string; status: string; kind: string }) => void;
+  onToolCall?: (tool: { id: string; title: string; status: string; kind: string }) => void;
+  onUsage?: (usage: UsageInfo) => void;
   /** Progress lines (phase changes), streamed to the panel as {"log"}. */
   onLog?: (message: string) => void;
   timeoutMs?: number;
@@ -285,6 +286,7 @@ async function runReviewPrompt(
     onChunk: hooks.onChunk,
     onThought: hooks.onThought,
     onToolCall: hooks.onToolCall,
+    onUsage: hooks.onUsage,
     timeoutMs: hooks.timeoutMs,
   };
   const imageBlocks: ContentBlock[] = images.map((im) => ({

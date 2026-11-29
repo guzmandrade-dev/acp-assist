@@ -683,12 +683,29 @@ main::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius:
   color: var(--text-tertiary);
 }
 
-/* Context-window usage line (ACP usage_update) under an assistant bubble. */
-.usage {
-  margin-top: var(--space-3);
+/* Latest ACP usage_update stays visible instead of scrolling away with a reply. */
+.context-usage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 16px;
+  margin-bottom: calc(-1 * var(--space-2));
+  color: var(--text-secondary);
   font-size: var(--text-xs);
-  color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
+}
+.context-usage span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-usage progress {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 5px;
+  margin: 0;
+  accent-color: var(--accent-strong);
 }
 
 /* Typing indicator */
@@ -707,9 +724,8 @@ main::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius:
   box-shadow: var(--shadow-sm);
   max-width: 100%;
 }
-/* Live tail of the agent's streamed reasoning ({"thought"} frames): one
-   italic line under the dots, ellipsized — a liveness signal, not reading
-   material. */
+/* Current tool operation, falling back to a streamed thought tail. One
+   ellipsized line: a liveness signal, not a second operation log. */
 .typing-thought {
   flex-basis: 100%;
   font-style: italic;
@@ -976,6 +992,10 @@ button:focus-visible {
   /* Accent — LyX blue, slightly deeper for contrast on warm bg */
   --accent: #2E5A8A;
   --accent-hover: #234A73;
+  /* This theme always uses light surfaces, so don't inherit the generic
+     dark-mode bright accent with white text (insufficient contrast). */
+  --accent-strong: #0F6B02;
+  --accent-strong-hover: #0C5C01;
   --accent-subtle: rgba(46, 90, 138, 0.08);
   --accent-glow: rgba(46, 90, 138, 0.30);
 

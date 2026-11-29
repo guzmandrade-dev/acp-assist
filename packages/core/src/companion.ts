@@ -792,7 +792,7 @@ export function createCompanionServer<TState>(
           onThought: (chunk) => send({ thought: chunk, ...(step > 1 ? { step } : {}) }),
           onToolCall: (tool) => send({ tool }),
           // usage_update: context fill (used/size) + optional cost, only
-          // when the agent reports it — the panel hides the line otherwise.
+          // when the agent reports it — the panel keeps the latest snapshot.
           onUsage: (usage) => {
             send({ usage });
             // Compaction backstop for the once-per-version dedup: a sharp
@@ -1093,6 +1093,7 @@ export function createCompanionServer<TState>(
           onChunk: (chunk) => send?.({ text: chunk }),
           onThought: (chunk) => send?.({ thought: chunk }),
           onToolCall: (tool) => send?.({ tool }),
+          onUsage: (usage) => send?.({ usage }),
           onLog: sendLog,
           timeoutMs: Math.max(backend.promptTimeoutMs, REVIEW_TIMEOUT_MS),
         },

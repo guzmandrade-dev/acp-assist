@@ -127,7 +127,7 @@ export interface AgentRunner {
       onChunk?: (chunk: string) => void;
       /** Reasoning chunks (agent_thought_chunk), streamed like text. */
       onThought?: (chunk: string) => void;
-      onToolCall?: (tool: { title: string; status: string; kind: string }) => void;
+      onToolCall?: (tool: { id: string; title: string; status: string; kind: string }) => void;
       /** Context-window usage snapshots (ACP usage_update), when supported. */
       onUsage?: (usage: UsageInfo) => void;
       timeoutMs?: number;

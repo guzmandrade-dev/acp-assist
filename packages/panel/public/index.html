@@ -36,7 +36,7 @@
       </details>
     </div>
     <div class="toolbar-row toolbar-controls">
-    <select id="doc-select"></select>
+    <select id="doc-select" aria-label="Active document"></select>
     <details class="agent-settings">
       <summary class="pin" title="Agent settings">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -74,7 +74,7 @@
         </div>
       </div>
     </details>
-    <button id="pin" class="pin" aria-pressed="false" title="Floating disabled (click to enable)">
+    <button id="pin" class="pin" aria-pressed="false" aria-label="Keep this window on top" title="Floating disabled (click to enable)">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 2v7" />
         <path d="M5 9h14" />
@@ -114,11 +114,15 @@
 
   <footer>
     <div id="chips" class="chips"></div>
-    <textarea id="input" rows="3"
+    <div id="contextUsage" class="context-usage" title="The context window size and usage become available when the agent reports them.">
+      <span id="contextUsageLabel">Context usage appears after the agent responds</span>
+      <progress id="contextUsageProgress" max="100" value="0" aria-label="Context window used" hidden></progress>
+    </div>
+    <textarea id="input" rows="3" aria-label="Message to the agent" aria-describedby="composer-hint"
       placeholder="Ask the agent. It reads the document and your selection, then decides: reply here, insert at the cursor, or rewrite what you selected."></textarea>
     <div class="composer-hint" id="composer-hint">The agent chooses whether to write into the document or just chat.</div>
     <div class="row">
-      <button id="attach" title="Attach a file (PDF, Word, Excel, text&hellip;)" disabled>+</button>
+      <button id="attach" aria-label="Attach files" title="Attach a file (PDF, Word, Excel, text&hellip;)" disabled>+</button>
       <button id="new-session" title="Start a new session: the current conversation is archived under this document and a fresh agent session begins (no app restart needed)">New session</button>
       <button id="review" title="Generate a structured review of the active PDF" hidden>Review&hellip;</button>
       <button id="open-viewer" title="Open a PDF in the system PDF viewer (picks one from disk if none is open yet)" hidden>Open in viewer</button>
