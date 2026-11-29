@@ -16,6 +16,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { panelPublicDir } from './index.js';
 import { listenWithFallback } from './listen.js';
+import { shouldFloatWindow } from './floating.js';
 
 export interface ElectronMainOptions {
   /** Window/taskbar title. */
@@ -152,7 +153,7 @@ export function createElectronMain(options: ElectronMainOptions): void {
         if (state === lastState || state === 'electron') continue;
         lastState = state;
         watcherLastState = state;
-        applyAlwaysOnTop(followMode && watchedProcesses.has(state));
+        applyAlwaysOnTop(shouldFloatWindow(process.platform, followMode, watchedProcesses.has(state)));
       }
     });
     focusWatcher.on('error', (e) => console.error('focus watcher failed:', e.message));
@@ -233,7 +234,8 @@ export function createElectronMain(options: ElectronMainOptions): void {
 
     ipcMain.on('window/toggle-always-on-top', () => {
       followMode = !followMode;
-      applyAlwaysOnTop(followMode && watcherLastState !== null && watchedProcesses.has(watcherLastState));
+      const watchedAppActive = watcherLastState !== null && watchedProcesses.has(watcherLastState);
+      applyAlwaysOnTop(shouldFloatWindow(process.platform, followMode, watchedAppActive));
     });
 
     // Panel → shell: hold/release a power-save blocker around long runs

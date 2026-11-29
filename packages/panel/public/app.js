@@ -133,8 +133,9 @@ pinBtn.addEventListener('click', () => {
   state.followMode = !state.followMode;
   pinBtn.setAttribute('aria-pressed', String(state.followMode));
   pinBtn.title = state.followMode
-    ? `Float on top while ${APP} is focused`
+    ? 'Keep this window on top'
     : 'Floating disabled';
+  pinBtn.setAttribute('aria-label', pinBtn.title);
   window.electron?.toggleAlwaysOnTop?.();
 });
 
