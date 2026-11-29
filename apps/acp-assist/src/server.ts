@@ -39,6 +39,7 @@ import { PANEL_CONFIG as OO_PANEL_CONFIG } from 'onlyoffice-acp-assist/dist/pane
 import type { PluginBridge } from 'onlyoffice-acp-assist/dist/bridge/plugin-bridge.js';
 import {
   createCompanionServer,
+  createLoopbackGuard,
   createAttachmentExtractor,
   createPdfBackend,
   createPdfExtraRoutes,
@@ -258,13 +259,14 @@ export function createServer(options: UnifiedServerOptions): express.Express {
     return null;
   };
 
-  root.get('/', (req, res, next) => {
+  const loopbackGuard = createLoopbackGuard();
+  root.get('/', loopbackGuard, (req, res, next) => {
     const id = requestedApp(req) ?? readDefaultApp();
     persistActiveApp(id);
     indexHandlers.get(id)?.(req, res, next);
   });
 
-  root.get('/panel-boot.js', (req, res, next) => {
+  root.get('/panel-boot.js', loopbackGuard, (req, res, next) => {
     const id = requestedApp(req);
     if (!id) {
       res.status(400).json({ error: 'app query parameter required' });
