@@ -12,10 +12,9 @@
  * - a random 256-bit bearer token, required on every /api request;
  * - a loopback Host header check (DNS-rebinding guard: a rebinding page
  *   resolves a public DNS name, so its Host is not 127.0.0.1);
- * - the token is delivered to the SAME-ORIGIN panel by injecting it into
- *   the served index.html — a cross-origin page can send requests but
- *   never READ the response (no CORS headers are emitted), so it cannot
- *   obtain the token;
+ * - the token is delivered to the SAME-ORIGIN panel by its external boot
+ *   script. That route also requires a loopback Host: CORS does not stop a
+ *   rebinding page from including the script and reading its token assignment;
  * - external tools (the LO sidebar status probe, dev scripts) read the
  *   token from the companion discovery record, which never leaves the
  *   user's own profile directory.
@@ -40,11 +39,19 @@ export function hostnameOf(hostHeader: string): string {
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
-/**
- * Express middleware: reject non-loopback Host headers, then require the
- * bearer token. Mount AFTER the static panel assets, BEFORE the /api
- * routes.
- */
+/** Reject DNS-rebinding-shaped requests before serving token-bearing assets. */
+export function createLoopbackGuard(): express.RequestHandler {
+  return (req, res, next) => {
+    const hostname = hostnameOf(String(req.headers.host ?? '')).toLowerCase();
+    if (!LOOPBACK_HOSTS.has(hostname)) {
+      res.status(403).json({ error: 'forbidden: non-loopback Host header' });
+      return;
+    }
+    next();
+  };
+}
+
+/** Express middleware: reject non-loopback Host headers, then require the bearer token. */
 export function createApiAuthGuard(token: string): express.RequestHandler {
   return (req, res, next) => {
     const hostname = hostnameOf(String(req.headers.host ?? '')).toLowerCase();

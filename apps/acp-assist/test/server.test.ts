@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createServer } from '../src/server.js';
@@ -42,6 +43,21 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await fs.rm(tmp, { recursive: true, force: true });
 });
+
+async function getStatusWithHost(route: string, host: string): Promise<number> {
+  const u = new URL(base);
+  return new Promise<number>((resolve) => {
+    const req = http.request(
+      { host: u.hostname, port: u.port, path: route, method: 'GET', headers: { host } },
+      (res) => {
+        resolve(res.statusCode ?? 0);
+        res.resume();
+      },
+    );
+    req.on('error', () => resolve(0));
+    req.end();
+  });
+}
 
 describe('unified ACP Assist server', () => {
   it('serves the panel for an explicit ?app= and scopes the boot token to it', async () => {
@@ -109,6 +125,10 @@ describe('unified ACP Assist server', () => {
   it('rejects /panel-boot.js without a valid ?app=', async () => {
     expect((await fetch(`${base}/panel-boot.js`)).status).toBe(400);
     expect((await fetch(`${base}/panel-boot.js?app=nope`)).status).toBe(400);
+  });
+
+  it.each(['/?app=lyx', '/panel-boot.js?app=lyx'])('rejects a public Host on panel route %s', async (route) => {
+    expect(await getStatusWithHost(route, 'evil.example.com')).toBe(403);
   });
 
   it('routes /api requests by the app-scoped token', async () => {

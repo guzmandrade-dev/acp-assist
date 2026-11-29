@@ -82,6 +82,21 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server?.close(() => resolve()));
 });
 
+async function getStatusWithHost(route: string, host: string): Promise<number> {
+  const u = new URL(baseUrl);
+  return new Promise<number>((resolve) => {
+    const req = http.request(
+      { host: u.hostname, port: u.port, path: route, method: 'GET', headers: { host } },
+      (res) => {
+        resolve(res.statusCode ?? 0);
+        res.resume();
+      },
+    );
+    req.on('error', () => resolve(0));
+    req.end();
+  });
+}
+
 describe('API surface', () => {
   it('requires the API bearer token and a loopback Host', async () => {
     await setup();
@@ -121,6 +136,13 @@ describe('API surface', () => {
     expect(await index.text()).toContain('<script src="/panel-boot.js"></script>');
     const boot = await fetch(`${baseUrl}/panel-boot.js`);
     expect(await boot.text()).toContain('window.__ACP_TOKEN__');
+  });
+
+  it.each(['/', '/panel-boot.js'])('rejects a public Host on token-bearing panel route %s', async (route) => {
+    await setup();
+    // A cross-origin classic script can execute panel-boot.js even without
+    // CORS, so the boot route must reject DNS-rebinding-shaped Host values.
+    expect(await getStatusWithHost(route, 'evil.example.com')).toBe(403);
   });
 
   it('reports LyX pipe availability on /api/status', async () => {

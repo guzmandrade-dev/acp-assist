@@ -33,6 +33,7 @@ import {
   sseFail,
   startSse,
   createApiAuthGuard,
+  createLoopbackGuard,
   generateApiToken,
   effectiveMaxActionsPerMessage,
   buildReviewZip,
@@ -359,10 +360,11 @@ export function createCompanionServer<TState>(
   app.locals.apiToken = apiToken;
   const publicDir = options.publicDir ?? panelPublicDir();
   app.use(express.json({ limit: '5mb' }));
-  app.get('/', createPanelIndexHandler(publicDir, { token: apiToken, config: options.panelConfig }));
-  // CSP-safe boot script (external same-origin): carries the token +
-  // panel config to the page.
-  app.get('/panel-boot.js', createPanelBootScript({ token: apiToken, config: options.panelConfig }));
+  const loopbackGuard = createLoopbackGuard();
+  app.get('/', loopbackGuard, createPanelIndexHandler(publicDir, { token: apiToken, config: options.panelConfig }));
+  // CSP-safe boot script (external same-origin): carries the token + panel
+  // config, so it needs the Host check even though it cannot require that token.
+  app.get('/panel-boot.js', loopbackGuard, createPanelBootScript({ token: apiToken, config: options.panelConfig }));
   if (options.assetsDir) {
     app.use(express.static(options.assetsDir, { maxAge: 0, etag: false, lastModified: false }));
   }
