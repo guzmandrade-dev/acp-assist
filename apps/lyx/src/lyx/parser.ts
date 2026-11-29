@@ -107,7 +107,7 @@ export function parse(text: string, isSnippet = false): LyxDocument {
 
   const lines = splitLines(text);
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
+    let line = lines[i]!;
 
     if (inOpaque) {
       if (line === `\\end_${opaqueTag}`) {
@@ -119,6 +119,15 @@ export function parse(text: string, isSnippet = false): LyxDocument {
         parent.children.push({ type: 'text', text: line, line: i });
       }
       continue;
+    }
+
+    const inlineInsetAt = line.indexOf('\\begin_inset');
+    if (inlineInsetAt > 0 && parseBegin(line.slice(inlineInsetAt))?.ident === 'inset') {
+      const parent = stack[stack.length - 1];
+      const textNode: LyxNode = { type: 'text', text: line.slice(0, inlineInsetAt), line: i };
+      if (parent) parent.children.push(textNode);
+      else children.push(textNode);
+      line = line.slice(inlineInsetAt);
     }
 
     const begin = parseBegin(line);
@@ -232,7 +241,7 @@ export function parseRecovering(text: string): RecoveredParse {
 
   const lines = splitLines(text);
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
+    let line = lines[i]!;
 
     if (inOpaque) {
       if (line === `\\end_${opaqueTag}`) {
@@ -244,6 +253,15 @@ export function parseRecovering(text: string): RecoveredParse {
         parent.children.push({ type: 'text', text: line, line: i });
       }
       continue;
+    }
+
+    const inlineInsetAt = line.indexOf('\\begin_inset');
+    if (inlineInsetAt > 0 && parseBegin(line.slice(inlineInsetAt))?.ident === 'inset') {
+      const parent = stack[stack.length - 1];
+      const textNode: LyxNode = { type: 'text', text: line.slice(0, inlineInsetAt), line: i };
+      if (parent) parent.children.push(textNode);
+      else children.push(textNode);
+      line = line.slice(inlineInsetAt);
     }
 
     const begin = parseBegin(line);

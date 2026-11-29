@@ -128,6 +128,45 @@ describe('recovering parse', () => {
   });
 });
 
+describe('inline insets', () => {
+  it('parses insets after paragraph text without changing line anchors', () => {
+    const src = mini(
+      '\\begin_layout Standard\n' +
+        'Before \\begin_inset CommandInset citation\n' +
+        'LatexCommand citep\n' +
+        'key "Doe2024"\n' +
+        'literal "false"\n\n' +
+        '\\end_inset\n' +
+        ' after.\n' +
+        '\\end_layout\n',
+    );
+    const recovered = parseRecovering(src);
+    expect(recovered.structureRecovered()).toBe(false);
+
+    for (const doc of [parse(src), recovered.document]) {
+      const documentBlock: any = doc.children.find(
+        (n) => n.type === 'block' && n.tag === 'document',
+      );
+      const body: any = documentBlock.children.find(
+        (n: any) => n.type === 'block' && n.tag === 'body',
+      );
+      const layout: any = body.children.find(
+        (n: any) => n.type === 'block' && n.tag === 'layout',
+      );
+      expect(layout.children).toEqual([
+        expect.objectContaining({ type: 'text', text: 'Before ', line: 8 }),
+        expect.objectContaining({
+          type: 'block',
+          tag: 'inset',
+          args: 'CommandInset citation',
+          line: 8,
+        }),
+        expect.objectContaining({ type: 'text', text: ' after.', line: 14 }),
+      ]);
+    }
+  });
+});
+
 describe('fixture smoke tests (files from lq, MIT)', () => {
   const fixturesDir = join(import.meta.dirname, 'fixtures');
   const files = readdirSync(fixturesDir).filter((f) => f.endsWith('.lyx'));
