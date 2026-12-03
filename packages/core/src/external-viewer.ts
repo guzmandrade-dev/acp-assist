@@ -37,12 +37,12 @@ function sumatraCandidates(env: Record<string, string | undefined>): string[] {
   const candidates: string[] = [];
   const pf = env['ProgramFiles'] ?? 'C:\\Program Files';
   const pf86 = env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)';
-  const localAppData = env['LOCALAPPDATA'] ?? path.join(env['USERPROFILE'] ?? 'C:\\Users\\user', 'AppData', 'Local');
+  const localAppData = env['LOCALAPPDATA'] ?? path.win32.join(env['USERPROFILE'] ?? 'C:\\Users\\user', 'AppData', 'Local');
   candidates.push(
-    path.join(pf, 'SumatraPDF', 'SumatraPDF.exe'),
-    path.join(pf86, 'SumatraPDF', 'SumatraPDF.exe'),
-    path.join(localAppData, 'Programs', 'SumatraPDF', 'SumatraPDF.exe'),
-    path.join(localAppData, 'SumatraPDF', 'SumatraPDF.exe'),
+    path.win32.join(pf, 'SumatraPDF', 'SumatraPDF.exe'),
+    path.win32.join(pf86, 'SumatraPDF', 'SumatraPDF.exe'),
+    path.win32.join(localAppData, 'Programs', 'SumatraPDF', 'SumatraPDF.exe'),
+    path.win32.join(localAppData, 'SumatraPDF', 'SumatraPDF.exe'),
   );
   return candidates;
 }
