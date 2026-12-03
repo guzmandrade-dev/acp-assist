@@ -37,7 +37,7 @@ document keeps its own conversation history.
 1. Download **ACP Assist** for Windows, macOS, or Linux from
    [Releases](https://github.com/guzmandrade-dev/acp-assist/releases).
    Releases include NSIS/portable/ZIP packages on Windows, DMG/ZIP on macOS,
-   and AppImage/DEB/tar.gz on Linux.
+   and AppImage/DEB/RPM/tar.gz on Linux.
 2. Install and configure an ACP-compatible agent, such as `vibe-acp`,
    `copilot --acp`, or `goose acp`, in **Agent settings**. Authentication and
    model access are handled by that agent.

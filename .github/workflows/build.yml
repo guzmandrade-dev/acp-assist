@@ -159,6 +159,12 @@ jobs:
         run: npm run build
         working-directory: apps/${{ matrix.app }}
 
+      # electron-builder shells out to rpmbuild for the rpm target;
+      # ubuntu-latest runners do not ship it (Fedora does).
+      - name: Install rpmbuild (Linux rpm target)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
       - name: Package application
         run: npx electron-builder --publish never
         working-directory: apps/${{ matrix.app }}
@@ -195,6 +201,14 @@ jobs:
         with:
           name: linux-deb-${{ matrix.app }}
           path: apps/${{ matrix.app }}/dist-release/*.deb
+          if-no-files-found: warn
+
+      - name: Upload Linux rpm artifact
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linux-rpm-${{ matrix.app }}
+          path: apps/${{ matrix.app }}/dist-release/*.rpm
           if-no-files-found: warn
 
       - name: Upload Linux tar artifact
