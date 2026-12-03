@@ -33,6 +33,7 @@
     "@types/node": "^26.1.1",
     "electron": "45.4.1",
     "electron-builder": "^26.15.3",
+    "jszip": "^3.10.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   },
