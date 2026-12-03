@@ -74,6 +74,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      # package-plugin.mjs imports jszip (cross-platform since 1.20.0);
+      # the oxt script only needs Python, so deps are only installed here.
+      - name: Setup Node.js
+        if: matrix.app == 'onlyoffice'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies (all workspaces)
+        if: matrix.app == 'onlyoffice'
+        run: npm ci
+
       - name: Package bridge extension (.oxt)
         if: matrix.app == 'libreoffice'
         run: python scripts/package-oxt.py
