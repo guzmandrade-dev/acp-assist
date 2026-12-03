@@ -8,6 +8,7 @@
   },
   "type": "module",
   "main": "./dist/electron/main.js",
+  "desktopName": "acp-assist-unified",
   "scripts": {
     "build": "npm run build -w @acp-assist/panel -w @acp-assist/core -w lyx-acp-assist -w libreoffice-acp-assist -w onlyoffice-acp-assist && tsc && tsc -p tsconfig.preload.json",
     "dev": "tsc --watch",
@@ -105,7 +106,8 @@
         "tar.gz"
       ],
       "category": "Office",
-      "icon": "build/icon-256.png"
+      "icon": "build/icon-256.png",
+      "syncDesktopName": true
     },
     "nsis": {
       "oneClick": true,
