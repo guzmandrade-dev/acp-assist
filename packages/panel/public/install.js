@@ -131,12 +131,12 @@ function showPluginInstructions(info) {
 
 // --- LibreOffice: one-click .oxt install (touches the REAL profile) --------
 
-async function installBridgeExtension() {
+async function installBridgeExtension(alreadyConfirmed = false) {
   if (state.installBusy || !installBtn || !CONFIG.hasInstallFlow) return;
   // This touches the user's REAL LibreOffice profile — confirm first,
   // stating the full blast radius: the cache wipe is profile-wide, not
   // extension-specific.
-  const okToRun = window.confirm(
+  const okToRun = alreadyConfirmed || window.confirm(
     'Install the ACP Assist bridge extension into your LibreOffice?\n' +
     'This modifies your LibreOffice profile. Only the ACP Assist extension ' +
     'is removed and re-added, but the extension-cache clear (uno_packages/cache ' +
@@ -153,11 +153,98 @@ async function installBridgeExtension() {
     setStatusText(r.message || 'Extension installed. Restart LibreOffice, then use menu ACP Assist > Start bridge.');
     hideInstallButton();
   } catch (e) {
-    setStatusText(`Install failed: ${e.message ?? e}`);
+    if (e.status === 409) {
+      setStatusText('Install failed: the office application is running — see the dialog.');
+      showOfficeRunningModal(() => installBridgeExtension(true));
+    } else {
+      setStatusText(`Install failed: ${e.message ?? e}`);
+    }
   } finally {
     state.installBusy = false;
     installBtn.disabled = false;
   }
+}
+
+/**
+ * Modal shown when the install is refused with 409: the office must be
+ * FULLY stopped — closing the last window often leaves a background
+ * soffice.bin (Quickstarter / tray icon). Explains per-OS how to quit and
+ * offers to force-quit for the user (after which the install retries).
+ */
+async function showOfficeRunningModal(onQuit) {
+  let platform = '';
+  try {
+    const pre = await api('/api/bridge/install/preflight');
+    if (typeof pre.platform === 'string') platform = pre.platform;
+  } catch { /* fall back to navigator below */ }
+  if (!platform) {
+    platform = /win/i.test(navigator.platform) ? 'win32' : /mac/i.test(navigator.platform) ? 'darwin' : 'linux';
+  }
+  const steps = platform === 'win32'
+    ? [
+        'Close every LibreOffice window.',
+        'If the LibreOffice icon is still in the system tray, right-click it and choose Quit — or open Task Manager, Details tab, and end "soffice.bin".',
+      ]
+    : platform === 'darwin'
+      ? [
+          'Press Cmd+Q in LibreOffice, or quit "soffice.bin" from Activity Monitor.',
+        ]
+      : [
+          'Use File ▸ Exit (Ctrl+Q) in any LibreOffice window.',
+          'No window left but it still reports running? The Quickstarter keeps a background process — in a terminal run: pkill -x soffice.bin',
+        ];
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  const modal = document.createElement('div');
+  modal.className = 'modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  const h = document.createElement('h2');
+  h.textContent = 'LibreOffice is still running';
+  const p = document.createElement('p');
+  p.textContent = 'The bridge installer needs the office fully stopped — closing the last window is not always enough, a background process can remain. Save your documents first: force-quitting discards unsaved changes.';
+  const ol = document.createElement('ol');
+  for (const step of steps) {
+    const li = document.createElement('li');
+    li.textContent = step;
+    ol.appendChild(li);
+  }
+  const actions = document.createElement('div');
+  actions.className = 'modal-actions';
+  const quit = document.createElement('button');
+  quit.className = 'modal-primary';
+  quit.textContent = 'Quit LibreOffice now';
+  const cancel = document.createElement('button');
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', () => backdrop.remove());
+  quit.addEventListener('click', async () => {
+    quit.disabled = true;
+    quit.textContent = 'Quitting…';
+    try {
+      const r = await api('/api/bridge/office/quit', { method: 'POST' });
+      if (r.killed) {
+        backdrop.remove();
+        setStatusText('LibreOffice closed — installing bridge…');
+        await onQuit();
+      } else {
+        quit.disabled = false;
+        quit.textContent = 'Quit LibreOffice now';
+        setStatusText('The office is still running — close it manually, then retry.');
+      }
+    } catch (e) {
+      quit.disabled = false;
+      quit.textContent = 'Quit LibreOffice now';
+      setStatusText(`Quit failed: ${e.message ?? e}`);
+    }
+  });
+  actions.append(quit, cancel);
+  modal.append(h, p, ol, actions);
+  backdrop.appendChild(modal);
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.remove();
+  });
+  document.body.appendChild(backdrop);
 }
 
 if (installBtn) {

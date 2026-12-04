@@ -29,9 +29,11 @@ import {
   installBridge,
   officeHasBundledPython,
   officePathForTargetApp,
+  quitOffice,
   resolveOfficeTarget,
   sofficeRunning,
   type InstallResult,
+  type QuitOfficeResult,
 } from './bridge/install.js';
 import { writerAdapter } from './modules/writer.js';
 import { TIMINGS } from './timings.js';
@@ -99,6 +101,8 @@ export interface ServerOptions {
   unopkgPath?: string | null;
   /** Test hook: override the running-office probe. */
   sofficeProbe?: () => Promise<boolean>;
+  /** Test hook: replace the real force-quit of the office. */
+  quitOffice?: () => Promise<QuitOfficeResult>;
   /** Test hook: replace the real unopkg run. */
   installBridge?: (unopkgPath: string, oxtPath: string, officePath?: string | null) => Promise<InstallResult>;
   /**
@@ -509,7 +513,7 @@ function registerInstallRoutes(
     '/api/bridge/install/preflight',
     wrap(async (_req, res) => {
       if (!options.oxtPath) {
-        res.json({ canInstall: false, reason: 'extension package not configured' });
+        res.json({ canInstall: false, reason: 'extension package not configured', platform: process.platform });
         return;
       }
       let oxtFound = false;
@@ -520,7 +524,7 @@ function registerInstallRoutes(
         oxtFound = false;
       }
       if (!oxtFound) {
-        res.json({ canInstall: false, reason: `extension package not found at ${options.oxtPath}` });
+        res.json({ canInstall: false, reason: `extension package not found at ${options.oxtPath}`, platform: process.platform });
         return;
       }
       const officePath = await configuredOfficePath();
@@ -529,6 +533,7 @@ function registerInstallRoutes(
       if (!unopkg) {
         res.json({
           canInstall: false,
+          platform: process.platform,
           reason: officePath
             ? `unopkg not found under configured officePath "${officePath}" — is the path correct?`
             : 'unopkg not found — is LibreOffice installed?',
@@ -548,7 +553,18 @@ function registerInstallRoutes(
               + 'or point officePath at LibreOffice/Collabora Office, which bundle Python'
             : undefined,
         sofficeRunning: options.sofficeProbe ? await options.sofficeProbe() : await sofficeRunning(),
+        platform: process.platform,
       });
+    }),
+  );
+
+  // Guided recovery for the 409 above: force-quit the office (background
+  // soffice.bin / Quickstarter included) so the install can proceed.
+  app.post(
+    '/api/bridge/office/quit',
+    wrap(async (_req, res) => {
+      const quit = options.quitOffice ?? quitOffice;
+      res.json(await quit());
     }),
   );
 

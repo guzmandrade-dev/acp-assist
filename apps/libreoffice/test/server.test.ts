@@ -805,6 +805,32 @@ describe('bridge extension install routes', () => {
     srv.close();
   });
 
+  it('office quit route force-quits via the injected hook, preflight reports platform', async () => {
+    let quitCalls = 0;
+    const oxtPath = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'lo-acp-test-oxt-')), 'fake.oxt');
+    await fs.writeFile(oxtPath, 'fake oxt', 'utf8');
+    const { srv, url } = await makeApp({
+      oxtPath,
+      unopkgPath: 'C:/fake/unopkg.exe',
+      sofficeProbe: async () => true,
+      quitOffice: async () => {
+        quitCalls++;
+        return { killed: true, output: 'killed' };
+      },
+    });
+    const res = await fetch(`${url}/api/bridge/office/quit`, { method: 'POST', headers: { authorization: 'Bearer ' + API_TOKEN } });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { killed: boolean; output: string };
+    expect(body.killed).toBe(true);
+    expect(quitCalls).toBe(1);
+    const pre = (await (await fetch(`${url}/api/bridge/install/preflight`, { headers: { authorization: 'Bearer ' + API_TOKEN } })).json()) as { platform?: string; sofficeRunning: boolean };
+    expect(typeof pre.platform).toBe('string');
+    expect(pre.platform!.length).toBeGreaterThan(0);
+    expect(pre.sofficeRunning).toBe(true);
+    await fs.rm(oxtPath, { force: true });
+    srv.close();
+  });
+
   it('install surfaces a failed unopkg add as 500', async () => {
     const { srv, url } = await makeApp({
       oxtPath: 'C:/fake/bridge.oxt',

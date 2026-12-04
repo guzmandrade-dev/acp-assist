@@ -183,6 +183,7 @@ describe('shared panel assets', () => {
   it('install.js wires both install flows (LO one-click + OO bridge download)', async () => {
     const js = await fs.readFile(path.join(panelPublicDir(), 'install.js'), 'utf8');
     expect(js).toContain('/api/bridge/install/preflight');
+    expect(js).toContain('/api/bridge/office/quit');
     expect(js).toContain('/api/bridge/plugin');
     expect(js).toContain('/api/bridge/plugin/download');
     expect(js).toContain('bridgeDownload');

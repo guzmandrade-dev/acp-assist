@@ -340,6 +340,35 @@ describe('bridge install: package cache clearing', () => {
     }
   });
 
+  it('quitOffice kills soffice.bin via pkill on Linux and reports gone after grace period', async () => {
+    const { quitOffice } = await import('../src/bridge/install.js');
+    const cmds: string[][] = [];
+    const fakeRun = async (cmd: string[]) => {
+      cmds.push(cmd);
+      return { ok: true, code: 0, output: '' };
+    };
+    let aliveCalls = 0;
+    const r = await quitOffice(fakeRun as never, 'linux', async () => ++aliveCalls === 1);
+    expect(r.killed).toBe(true);
+    expect(cmds).toEqual([['pkill', '-x', 'soffice.bin']]);
+    expect(aliveCalls).toBeGreaterThanOrEqual(1);
+  });
+
+  it('quitOffice taskkills soffice images on Windows and reports still-running after grace period', async () => {
+    const { quitOffice } = await import('../src/bridge/install.js');
+    const cmds: string[][] = [];
+    const fakeRun = async (cmd: string[]) => {
+      cmds.push(cmd);
+      return { ok: true, code: 0, output: '' };
+    };
+    const r = await quitOffice(fakeRun as never, 'win32', async () => true, 50);
+    expect(r.killed).toBe(false);
+    expect(cmds).toEqual([
+      ['taskkill', '/IM', 'soffice.bin', '/F', '/T'],
+      ['taskkill', '/IM', 'soffice.exe', '/F', '/T'],
+    ]);
+  });
+
   it('findLoUserProfile follows LO_USER_PROFILE override', async () => {
     const { findLoUserProfile } = await import('../src/bridge/install.js');
     const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'lo-acp-profile-'));

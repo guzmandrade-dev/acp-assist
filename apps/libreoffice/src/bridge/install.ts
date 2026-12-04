@@ -219,6 +219,44 @@ export async function sofficeRunning(): Promise<boolean> {
   }
 }
 
+export interface QuitOfficeResult {
+  /** True when no soffice process remains after the kill + grace period. */
+  killed: boolean;
+  output: string;
+}
+
+/**
+ * Force-quit the office so unopkg can touch the profile. Closing the last
+ * window is NOT enough on Linux/Windows — the Quickstarter keeps a
+ * background soffice.bin alive — so the panel offers this as a guided
+ * button. Hard kill: unsaved documents are lost (the modal warns).
+ * `runFn`/`alive` are injectable for tests.
+ */
+export async function quitOffice(
+  runFn: (cmd: string[], timeoutMs: number) => Promise<RunResult> = run,
+  platform: NodeJS.Platform = process.platform,
+  alive: () => Promise<boolean> = sofficeRunning,
+  graceMs = 5_000,
+): Promise<QuitOfficeResult> {
+  let out = '';
+  if (platform === 'win32') {
+    for (const img of ['soffice.bin', 'soffice.exe']) {
+      const r = await runFn(['taskkill', '/IM', img, '/F', '/T'], 15_000);
+      out += r.output;
+    }
+  } else {
+    const r = await runFn(['pkill', '-x', 'soffice.bin'], 15_000);
+    out += r.output;
+  }
+  // grace period: the process may take a moment to release the profile
+  const deadline = Date.now() + graceMs;
+  while (Date.now() < deadline) {
+    if (!(await alive())) return { killed: true, output: out.trim() };
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return { killed: !(await alive()), output: out.trim() };
+}
+
 /**
  * Locate the office user profile directory (the `user/` dir inside the
  * versioned profile root). Returns null when no profile exists yet.

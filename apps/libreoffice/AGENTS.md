@@ -1182,3 +1182,29 @@ Set-only semantics: values are never touched. New bridge mode
     optional `:A1` second end. The read side does NOT report formatting
     (v1: write-only surface; agents restyle blindly over values they can
     see).
+
+## Guided "office still running" flow + Fedora live verification (2026-12-04)
+
+- Symptom on Fedora (RPM install): "Install bridge…" succeeded but the
+  Extension Manager showed an empty list, and a second attempt 409'd with
+  "the office application is running" although no window was open — the
+  Quickstarter keeps a background `soffice.bin` alive. Root cause of the
+  empty list: the package-cache clear while a soffice instance was already
+  running leaves the running office with a stale registry. Lesson: after
+  installing, FULLY quit the office (not just close windows) before
+  relaunching. `unopkg add` itself works fine on Fedora RPM LibreOffice.
+- New guided flow: POST /api/bridge/office/quit force-quits the office
+  (win: `taskkill /IM soffice.bin|soffice.exe /F /T`; linux/mac:
+  `pkill -x soffice.bin`, then a 5s grace re-probe — `quitOffice()` in
+  `src/bridge/install.ts`, injectable for tests). Preflight now also
+  returns `platform`. When the install POST 409s, the panel
+  (`packages/panel/public/install.js`) opens a modal with per-OS quit
+  steps (incl. the `pkill -x soffice.bin` terminal fallback on Linux) and
+  a "Quit LibreOffice now" button; on success the install retries
+  automatically. `api()` now attaches `err.status`.
+- LIVE-VERIFIED on Fedora 45 (RPM-installed app, `unopkg add` of the
+  bundled oxt 0.1.5): headless soffice launch auto-started the bridge —
+  `<pid>.json` discovery record appeared in
+  `~/.config/LibreOffice ACP Assist/bridges/`, `/status` answered 401
+  without and 200 with the bearer token. Killing soffice leaves a stale
+  record that `discoverBridges()` drops on the next scan.
