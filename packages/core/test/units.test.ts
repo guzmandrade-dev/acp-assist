@@ -18,6 +18,10 @@ import {
   extractAttachmentText,
   createConversationStore,
   createLogError,
+  createAppLogger,
+  rotateLogs,
+  LOG_RETENTION_MS,
+  LOG_MAX_FILE_BYTES,
   UNSAVED_KEY,
   type Turn,
   type TurnMeta,
@@ -613,5 +617,60 @@ describe('image helpers', () => {
     expect(size.widthCm).toBeCloseTo(16);
     expect(size.heightCm).toBeCloseTo(8);
     expect(defaultImageSizeCm(null)).toEqual({ widthCm: 10, heightCm: 10 });
+  });
+});
+
+describe('app logger (app.log / errors.log + silent rotation)', () => {
+  it('writes sanitized single-line entries to app.log and errors.log', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'core-log-'));
+    try {
+      const logger = createAppLogger(dir);
+      logger.event('[test] event', 'hello\nworld\t!');
+      logger.error('[test] error', new Error('boom\r\nforged'));
+      await new Promise((r) => setTimeout(r, 100));
+      const appLog = await fs.readFile(path.join(dir, 'app.log'), 'utf8');
+      const errLog = await fs.readFile(path.join(dir, 'errors.log'), 'utf8');
+      expect(appLog).toContain('[test] event: hello world\t!');
+      expect(appLog.split('\n').filter(Boolean)).toHaveLength(1);
+      expect(errLog).toContain('[test] error: boom forged');
+      expect(errLog.split('\n').filter(Boolean)).toHaveLength(1);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rotateLogs deletes files older than the retention window and rotates oversized active logs to .1', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'core-rot-'));
+    try {
+      const now = Date.now();
+      const old = path.join(dir, 'app.log.3');
+      const fresh = path.join(dir, 'errors.log.1');
+      const big = path.join(dir, 'app.log');
+      await fs.writeFile(old, 'old');
+      await fs.writeFile(fresh, 'fresh');
+      await fs.writeFile(big, 'x'.repeat(LOG_MAX_FILE_BYTES + 1));
+      await fs.utimes(old, new Date(now - LOG_RETENTION_MS - 1000), new Date(now - LOG_RETENTION_MS - 1000));
+      await rotateLogs(dir, now);
+      await expect(fs.access(old)).rejects.toThrow(); // expired -> deleted
+      await fs.access(fresh); // within retention -> kept
+      await expect(fs.access(big)).rejects.toThrow(); // rotated away
+      const rotated = await fs.readFile(`${big}.1`, 'utf8');
+      expect(rotated.length).toBe(LOG_MAX_FILE_BYTES + 1);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rotateLogs keeps recent active logs under the size cap untouched', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'core-rot2-'));
+    try {
+      const small = path.join(dir, 'app.log');
+      await fs.writeFile(small, 'small');
+      await rotateLogs(dir);
+      expect(await fs.readFile(small, 'utf8')).toBe('small');
+      await expect(fs.access(`${small}.1`)).rejects.toThrow();
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });

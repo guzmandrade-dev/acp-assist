@@ -831,6 +831,33 @@ describe('bridge extension install routes', () => {
     srv.close();
   });
 
+  it('install and quit events are persisted to <logDir>/app.log', async () => {
+    const logDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lo-acp-log-'));
+    const oxtPath = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'lo-acp-test-oxt-')), 'fake.oxt');
+    await fs.writeFile(oxtPath, 'fake oxt', 'utf8');
+    const { srv, url } = await makeApp({
+      oxtPath,
+      unopkgPath: 'C:/fake/unopkg.exe',
+      sofficeProbe: async () => false,
+      logDir,
+      installBridge: async () => ({ ok: true, steps: [{ command: 'unopkg add', ok: true, output: 'done' }], message: 'installed' }),
+      quitOffice: async () => ({ killed: true, output: '' }),
+    });
+    await fetch(`${url}/api/bridge/install/preflight`, { headers: { authorization: 'Bearer ' + API_TOKEN } });
+    await fetch(`${url}/api/bridge/install`, { method: 'POST', headers: { authorization: 'Bearer ' + API_TOKEN } });
+    await fetch(`${url}/api/bridge/office/quit`, { method: 'POST', headers: { authorization: 'Bearer ' + API_TOKEN } });
+    await new Promise((r) => setTimeout(r, 150)); // appends are async
+    const appLog = await fs.readFile(path.join(logDir, 'app.log'), 'utf8');
+    expect(appLog).toContain('[install] preflight');
+    expect(appLog).toContain('[install] start');
+    expect(appLog).toContain('[install] result');
+    expect(appLog).toContain('unopkg add');
+    expect(appLog).toContain('[office] quit');
+    await fs.rm(oxtPath, { force: true });
+    await fs.rm(logDir, { recursive: true, force: true });
+    srv.close();
+  });
+
   it('install surfaces a failed unopkg add as 500', async () => {
     const { srv, url } = await makeApp({
       oxtPath: 'C:/fake/bridge.oxt',

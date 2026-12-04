@@ -21,7 +21,7 @@ import {
   AcpClient,
   createAgentSettings,
   createConversationStore,
-  createLogError,
+  createAppLogger,
   createWrap,
   hashContextBlock,
   listConversations,
@@ -387,11 +387,13 @@ export function createCompanionServer<TState>(
     end: () => void;
   }
   const eventListeners = new Map<string, Set<EventSubscriber>>();
-  const logError = createLogError(options.logDir);
+  const logger = createAppLogger(options.logDir);
+  const logError = logger.error;
   const wrap: WrapFn = createWrap({ logError, mapStatus: backend.mapStatus });
 
   /** Backend teardown + event-watcher stop, shared by DELETE and GC. */
   function teardownSession(session: CompanionSession<TState>): void {
+    logger.event('[session] torn down', session.id);
     backend.teardownSession?.(session.state);
     eventWatchers.get(session.id)?.();
     eventWatchers.delete(session.id);
@@ -492,6 +494,7 @@ export function createCompanionServer<TState>(
       };
       sessions.set(id, session);
       await agent.createSession(id);
+      logger.event('[session] created', `${id} agent=${settings.command} ${settings.args.join(' ')}`.trim());
 
       // Server-push watcher (the LO bridge /events
       // long-poll). Frames go to the panel's /events SSE channel.

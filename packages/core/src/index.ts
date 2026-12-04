@@ -5,6 +5,7 @@ export * from './history.js';
 export * from './settings.js';
 export * from './routes.js';
 export * from './conversations.js';
+export * from './logger.js';
 export * from './action-tags.js';
 export * from './text.js';
 export * from './vcs.js';

@@ -12,6 +12,7 @@ import path from 'node:path';
 import type express from 'express';
 import type { Turn, TurnMeta } from './types.js';
 import { archiveHistory, formatHistoryReplay, type HistoryReplayOptions, loadHistory, removeHistory, saveHistory } from './history.js';
+import { createAppLogger } from './logger.js';
 
 /** Max document edits one user message may apply (app-level safety stop). */
 export const MAX_ACTIONS_PER_MESSAGE = 10;
@@ -52,29 +53,11 @@ export function effectiveMaxActionsPerMessage(persisted: {
 
 /**
  * The app-level error logger: console + best-effort append to
- * `<logDir>/errors.log`. Logging must never break the request path.
+ * `<logDir>/errors.log`. Delegates to the shared app logger (see
+ * logger.ts) — kept as a standalone export for existing call sites.
  */
 export function createLogError(logDir?: string) {
-  return (scope: string, err: unknown): void => {
-    const message = err instanceof Error ? err.message : String(err);
-    // One line per entry: collapse CR/LF to spaces and escape the remaining
-    // control chars so an error message containing newlines cannot forge
-    // extra log lines (js/log-injection).
-    const safe = message
-      .replace(/[\r\n]+/g, ' ')
-      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-    const line = `[${new Date().toISOString()}] ${scope}: ${safe}\n`;
-    console.error(line.trim());
-    if (logDir) {
-      // appendFile does NOT create the directory — without this the log
-      // silently no-ops whenever <userData>/logs was never created.
-      fs.mkdir(logDir, { recursive: true })
-        .then(() => fs.appendFile(path.join(logDir, 'errors.log'), line, 'utf8'))
-        .catch(() => {
-          /* logging must never break the request path */
-        });
-    }
-  };
+  return createAppLogger(logDir).error;
 }
 
 export interface WrapOptions {

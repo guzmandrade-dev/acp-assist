@@ -48,7 +48,7 @@ import {
   contextOmittedNote,
   createAgentSettings,
   createAttachmentExtractor,
-  createLogError,
+  createAppLogger,
   createParseActionTag,
   createWrap,
   createCompanionServer,
@@ -166,13 +166,16 @@ function createLoBackend(
     bridgeFactory?: () => BridgeClient;
   },
 ): CompanionBackend<LoState, ActionOutcome> {
-  const logError = createLogError(options.logDir);
+  const logger = createAppLogger(options.logDir);
+  const logError = logger.error;
 
   // --- bridge discovery / healing ------------------------------------------
 
   /** Newest live bridge record, or throw a user-facing error. */
   async function pickBridge(): Promise<BridgeClient> {
     const bridges = await discoverBridges();
+    logger.event('[bridge] discovered', `${bridges.length} live record(s)` +
+      (bridges[0] ? ` — newest pid=${bridges[0].pid} port=${bridges[0].port}` : ''));
     if (bridges.length === 0) {
       const autoStart = await readBridgeAutoStart().catch(() => true);
       throw new BridgeError(
@@ -494,8 +497,9 @@ function registerInstallRoutes(
   app: express.Express,
   options: ServerOptions,
 ): void {
+  const logger = createAppLogger(options.logDir);
   const wrap = createWrap({
-    logError: createLogError(options.logDir),
+    logError: logger.error,
     mapStatus: (err) => (err instanceof BridgeError ? 503 : 500),
   });
   // The persisted agent settings carry the optional `officePath` (the
@@ -540,6 +544,11 @@ function registerInstallRoutes(
         });
         return;
       }
+      const running = options.sofficeProbe ? await options.sofficeProbe() : await sofficeRunning();
+      logger.event(
+        '[install] preflight',
+        `canInstall=true unopkg=${unopkg} vendor=${target?.vendor ?? 'libreoffice'} sofficeRunning=${running}`,
+      );
       res.json({
         canInstall: true,
         unopkg,
@@ -552,7 +561,7 @@ function registerInstallRoutes(
               + '(Apache OpenOffice: Setup > Modify > Optional Components > Python-UNO bridge; Linux: distro pyuno package), '
               + 'or point officePath at LibreOffice/Collabora Office, which bundle Python'
             : undefined,
-        sofficeRunning: options.sofficeProbe ? await options.sofficeProbe() : await sofficeRunning(),
+        sofficeRunning: running,
         platform: process.platform,
       });
     }),
@@ -564,7 +573,9 @@ function registerInstallRoutes(
     '/api/bridge/office/quit',
     wrap(async (_req, res) => {
       const quit = options.quitOffice ?? quitOffice;
-      res.json(await quit());
+      const result = await quit();
+      logger.event('[office] quit', `killed=${result.killed}`);
+      res.json(result);
     }),
   );
 
@@ -577,11 +588,19 @@ function registerInstallRoutes(
       if (!unopkg) throw new Error('unopkg not found — install the office suite first (or set officePath).');
       const running = options.sofficeProbe ? await options.sofficeProbe() : await sofficeRunning();
       if (running) {
+        logger.event('[install] refused', 'office application is running (409)');
         res.status(409).json({ error: 'The office application is running. Close it first, then retry.' });
         return;
       }
       const run = options.installBridge ?? installBridge;
+      logger.event('[install] start', `unopkg=${unopkg} oxt=${options.oxtPath}`);
       const result = await run(unopkg, options.oxtPath, officePath);
+      // Persist the full step log (commands + outputs) for debugging —
+      // the panel only sees the summary message.
+      logger.event(
+        '[install] result',
+        `ok=${result.ok} steps=${JSON.stringify(result.steps.map((s) => ({ command: s.command, ok: s.ok, output: s.output.slice(0, 400) })))}`,
+      );
       if (!result.ok) {
         res.status(500).json({ error: result.message, steps: result.steps });
         return;

@@ -62,3 +62,17 @@ Releases are tag-driven; CI does the building. Steps:
 - `state/` was an empty runtime leftover dir; it is removed and
   git-ignored. `.worktrees/` may hold linked worktrees of OTHER repos
   — never delete or commit it.
+
+## App logging (added 2026-12-04)
+
+- `@acp-assist/core` `createAppLogger(logDir)` (src/logger.ts) writes one
+  sanitized line per entry (CR/LF collapsed, control chars escaped — no log
+  injection) to `<logDir>/app.log` (key events) and `<logDir>/errors.log`
+  (errors). `createLogError` delegates to it. Logging never throws into the
+  request path.
+- Silent rotation, no setting: once per process, `*.log*` files older than 60
+  days are deleted and an active log over 5 MB rotates to a single `.1`
+  generation. Logs live in `<userData>/logs` (packaged) or the dev data dir.
+- Key events logged: session created/torn down (core companion), bridge
+  discovery, install preflight/start/result (full unopkg steps + outputs),
+  install 409 refusal, office quit (LO app).
