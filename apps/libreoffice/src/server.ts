@@ -16,6 +16,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import {
   BridgeClient,
@@ -55,6 +56,7 @@ import {
   MAX_ACTIONS_PER_MESSAGE,
   pollUntil,
   sleep,
+  loadHistory,
   UNSAVED_KEY,
   formatHistoryReplay as coreFormatHistoryReplay,
   type AppliedResult,
@@ -242,6 +244,7 @@ function createLoBackend(
     title: string,
     module: string,
   ): Promise<string | null> {
+    const prevKey = conversationKeyOf(session);
     if (!active) {
       session.state.activeDoc = null;
       await session.ensureConversation(UNSAVED_KEY);
@@ -249,9 +252,58 @@ function createLoBackend(
     }
     session.state.activeDoc = { url, title, module };
     const key = url || title || UNSAVED_KEY;
+    if (key !== prevKey) await migrateIfSaveAs(session, prevKey, key);
     if (key !== UNSAVED_KEY) session.knownDocuments.add(key);
     await session.ensureConversation(key);
     return key;
+  }
+
+  /**
+   * A save-as renames the active document: an untitled placeholder key
+   * (the `(unsaved)` pseudo-key, or LibreOffice's `Untitled N` title) becomes
+   * the real `file:` URL. Move the conversation to the new key so the chat
+   * follows the file. Only placeholder source keys qualify (a plain tab
+   * switch between saved documents never migrates), the target must be a
+   * real URL, the rename must come from a just-completed save (the LO app
+   * never saves for the user — the user does — so the only signal is the
+   * new file's mtime; the window is generous because the panel may refresh
+   * late), and the target's own history is never clobbered. Same rule as
+   * the LyX app's migrateIfSaveAs.
+   */
+  async function migrateIfSaveAs(
+    session: CompanionSession<LoState>,
+    fromKey: string,
+    toKey: string,
+  ): Promise<void> {
+    if (fromKey === toKey) return;
+    if (!isPlaceholderKey(fromKey)) return;
+    if (!toKey || isPlaceholderKey(toKey)) return;
+    if (!(await urlModifiedRecently(toKey))) return;
+    const fromTurns =
+      session.conversations.get(fromKey) ??
+      (options.historyDir ? await loadHistory(options.historyDir, fromKey) : []);
+    if (fromTurns.length === 0) return;
+    const toTurns =
+      session.conversations.get(toKey) ??
+      (options.historyDir ? await loadHistory(options.historyDir, toKey) : []);
+    if (toTurns.length > 0) return;
+    await session.migrateConversation(fromKey, toKey);
+  }
+
+  /** True when `file` exists and was written very recently (a just-completed save). */
+  async function urlModifiedRecently(url: string): Promise<boolean> {
+    let file: string;
+    try {
+      file = fileURLToPath(url); // throws for non-file: schemes
+    } catch {
+      return false;
+    }
+    try {
+      const st = await fs.stat(file);
+      return Date.now() - st.mtimeMs < SAVE_AS_MTIME_WINDOW_MS;
+    } catch {
+      return false;
+    }
   }
 
   return {
@@ -473,6 +525,22 @@ function conversationKeyOf(session: CompanionSession<LoState>): string {
   const doc = session.state.activeDoc;
   if (!doc) return UNSAVED_KEY;
   return doc.url || doc.title || UNSAVED_KEY;
+}
+
+/**
+ * How fresh a file's mtime must be to count as "just saved" when detecting
+ * a save-as (the panel may refresh minutes after the user completed the
+ * dialog, so this is generous; it only ever applies to placeholder source
+ * keys, so switching to an old document never migrates).
+ */
+const SAVE_AS_MTIME_WINDOW_MS = 10 * 60_000;
+
+/** LibreOffice's default title for an unsaved document ("Untitled 1", …). */
+const UNTITLED_TITLE_RE = /^untitled\s+\d+$/i;
+
+/** True for conversation keys of unsaved documents (the save-as source). */
+function isPlaceholderKey(key: string): boolean {
+  return key === UNSAVED_KEY || UNTITLED_TITLE_RE.test(key);
 }
 
 // --- adapter selection -----------------------------------------------------------

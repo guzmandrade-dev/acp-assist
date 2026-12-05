@@ -1078,6 +1078,28 @@ prompts/parsers, and the app-shaped frames/meta (`frame` +
   channel and the panel's indicator updating live with zero console
   errors, plus a full agent chat through the panel on eventPush.
 
+## Save-as conversation migration (2026-12-05)
+
+- **Live-reported gap:** from a new (untitled) document, the conversation is
+  keyed under the placeholder (`(unsaved)` or LibreOffice's `Untitled N`
+  title — `conversationKeyOf` = `url || title || UNSAVED_KEY`); after the
+  user saves the document the key becomes the `file:` URL and the chat
+  appeared "lost". LyX already had this migration (2026-11-07,
+  `migrateIfSaveAs` in apps/lyx); OnlyOffice needs none (it keys everything
+  under the shared UNSAVED key).
+- **Fix (this app):** `refreshFromStatus` in `src/server.ts` now calls
+  `migrateIfSaveAs(session, prevKey, key)` on every active-document key
+  change. Migration fires ONLY when the source key is a placeholder
+  (`UNSAVED_KEY` or `/^untitled\s+\d+$/i`), the target is a real URL, the
+  target file's mtime is within 10 min (the LO app never saves for the
+  user, so a just-completed Save As is the only signal — same generous
+  window as LyX), the source has turns, and the target has none (an
+  existing document's history is never clobbered). The move itself is core
+  `ConversationStore.migrate` (in-memory turns + handoff counter +
+  persisted file, source deleted). Plain tab switches between saved
+  documents never migrate. Tests: `test/save-as-history.test.ts` (3/3;
+  full LO suite 130/130, root typecheck clean).
+
 ## P6 Writer rich-content probes (2026-11-04) — LIVE-verified over the UNO socket
 
 Probed directly via pyuno against headless LO 26.8 (scratch profile
