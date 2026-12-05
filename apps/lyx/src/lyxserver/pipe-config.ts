@@ -107,7 +107,7 @@ export function parseWindowTitle(title: string): ParsedWindowTitle | null {
 /**
  * Resolve the LyX pipe base and user directory:
  *   1. LyX's own preferences (`\serverpipe`), newest version first
- *   2. platform default (`\\.\pipe\lyxpipe` on Windows, `~/.lyxpipe` else)
+ *   2. platform default (`\\.\pipe\lyxpipe` on Windows, `~/.lyx/lyxpipe` else — on Unix LyX keeps the server pipe inside its user dir, not directly in $HOME)
  * The LYX_PIPE env override is applied by the caller (client default).
  */
 export function discoverLyxEnvironment(options?: {
@@ -115,7 +115,7 @@ export function discoverLyxEnvironment(options?: {
   homeDir?: string;
 }): LyxEnvironment {
   const home = options?.homeDir ?? process.env.HOME ?? process.env.USERPROFILE ?? '~';
-  const defaultBase = process.platform === 'win32' ? '\\\\.\\pipe\\lyxpipe' : `${home}/.lyxpipe`;
+  const defaultBase = process.platform === 'win32' ? '\\\\.\\pipe\\lyxpipe' : `${home}/.lyx/lyxpipe`;
 
   // Windows layout: %APPDATA%\LyX<version>\preferences.
   const appData = options?.appDataDir ?? process.env.APPDATA;

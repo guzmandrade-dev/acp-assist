@@ -40,7 +40,7 @@ import {
 import { LYX_CLIPBOARD_FORMAT, type RawClipboard } from '../clipboard/lyx-clipboard.js';
 
 export interface LyxServerOptions {
-  /** Configured pipe base name, e.g. `\\\\.\\pipe\\lyxpipe` or `~/.lyxpipe`. */
+  /** Configured pipe base name, e.g. `\\\\.\\pipe\\lyxpipe` or `~/.lyx/lyxpipe`. */
   pipeBase?: string;
   /** LyX user directory override (normally discovered; used by tests). */
   userDir?: string;
