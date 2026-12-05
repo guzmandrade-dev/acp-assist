@@ -116,7 +116,7 @@ describe('discoverLyxEnvironment', () => {
       fs.writeFileSync(path.join(appData, 'LyX2.5', 'preferences'), '\\other "x"');
       const env = discoverLyxEnvironment({ appDataDir: appData, homeDir: appData });
       if (process.platform === 'win32') expect(env.pipeBase).toBe('\\\\.\\pipe\\lyxpipe');
-      else expect(env.pipeBase).toBe(`${appData}/.lyxpipe`);
+      else expect(env.pipeBase).toBe(`${appData}/.lyx/lyxpipe`);
       expect(env.userDir).toBe(path.join(appData, 'LyX2.5'));
     } finally {
       fs.rmSync(appData, { recursive: true, force: true });
@@ -127,7 +127,7 @@ describe('discoverLyxEnvironment', () => {
     const bogus = path.join(os.tmpdir(), 'no-such-dir-xyz');
     const env = discoverLyxEnvironment({ appDataDir: bogus, homeDir: bogus });
     if (process.platform === 'win32') expect(env.pipeBase).toBe('\\\\.\\pipe\\lyxpipe');
-    else expect(env.pipeBase).toBe(`${bogus}/.lyxpipe`);
+    else expect(env.pipeBase).toBe(`${bogus}/.lyx/lyxpipe`);
     expect(env.userDir).toBeNull();
   });
 });
