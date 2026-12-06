@@ -367,6 +367,51 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   format was not readable by LyX — test the payload by writing it via
   `spikes/clipboard-set-lyx.ps1` (.NET) and pasting through the pipe;
   that isolates payload content from the write path.
+- **Linux clipboard (live-verified 2026, first Linux run):** `wl-copy`/`xclip`
+  FORK a background child to serve the selection, and that child inherits
+  the spawned process's stdout/stderr pipes — so a Node `close`-based wait
+  never resolves (verified: 20s+ hang) until the daemon dies (i.e. when
+  another app takes the clipboard), at which point the follow-up read-back
+  finds the x-lyx flavor gone and `writeLyxDocumentVerified` reports "could
+  not be written to the clipboard". Fix in `native-clipboard.ts`: the
+  daemonizing writes resolve on `exit` (`waitForClose: false`), check the
+  exit code (with stderr in the error), map ENOENT to "install
+  wl-clipboard/xclip", and fall back to whichever of wl-copy/xclip is on
+  PATH. Readers (wl-paste/xclip -o) still wait for `close` so no output is
+  lost. The opt-in live round-trip test (`LYX_LIVE_CLIPBOARD=1`) now also
+  runs on Linux.
+- **Stale whole-document clipboard read misreported as a mis-landing
+  (live-found 2026-12 Linux, Diapositivas Candidatura):** the verification
+  `copy` read back a leftover whole-document paste payload (clipboard
+  transport not displaced by LyX's copy), and the error printed the file
+  header as "landed on …". `selectAndVerify` now detects a payload with
+  >1 top-level block as a stale read: retries once like an empty read, and
+  reports it as clipboard contention ("could not be verified"), never as a
+  landing. Regression tests in `test/multi-action.test.ts`
+  (`staleWholeDocCopyTimes` hook).
+- **Beamer outline-vs-walk offset (live-found 2026-12, Diapositivas
+  Candidatura.lyx, first beamer doc):** targeting [p153] deterministically
+  landed on [p147] (off by 6) — the live `paragraph-down` walk counts rows the
+  file outline does not (frame/inset-inner rows), so [pN] drifts on beamer
+  documents. `gotoParagraph` now identifies the landed outline row from the
+  verification copy and walks the DELTA (paragraph-down/up bulk) before
+  failing; regression test in `test/multi-action.test.ts` ("systematic
+  outline-vs-walk offset", fake rows marked WALKONLY are walk rows but not
+  file rows). Nothing is pasted on a genuine mismatch — the verification guard
+  stays authoritative.
+- **Empty pastes on KDE Wayland (live-investigated 2026-12, first Linux run):**
+  the write path was fine (wl-copy payload verified by read-back), but LyX's
+  `paste` LFUN inserted nothing — a Qt app on a mixed Wayland/X11 session may
+  read the XWayland selection, and a wl-copy selection offering ONLY
+  `application/x-lyx` is not reliably picked up by Qt. Fix: the Linux adapter
+  now mirrors the payload onto BOTH clipboard transports when both wl-copy and
+  xclip are installed (wl-copy owns Wayland, xclip owns X11; each can serve
+  only one MIME type, so the payload goes as `application/x-lyx` on both).
+  If xclip is absent (as on the test machine) only the Wayland selection is
+  written — install `xclip` for the dual write. Note for live debugging: a
+  second LyX instance needs its own `\serverpipe` (set in its userdir
+  `preferences`) because `~/.lyx/lyxpipe` is already owned by the first
+  instance; and LyX single-instance handoff can be avoided with `lyx -n`.
 
 ## Pitfalls found while wiring the app (2026-10-03)
 

@@ -27,6 +27,8 @@ import {
   renderOutline,
   assemblePasteDocument,
   extractBodyLayouts,
+  splitTopLevelParagraphs,
+  stripTrackedDeletions,
   findMarkupProblems,
   extractFormulaContents,
   type DocumentContext,
@@ -656,16 +658,35 @@ function createLyxBackend(
           index: target - 1,
           expectedPreview: entry.preview,
         });
-        if (verify.ok || verify.actual !== '' || attemptNo === 2) {
+        // Stale-read signature: the clipboard delivered a WHOLE-DOCUMENT
+        // payload (many top-level blocks, header preview) instead of the
+        // single selected paragraph — a leftover paste payload that LyX's
+        // `copy` did not displace on the clipboard transport in use
+        // (live-found 2026-12 Linux: the verifier then reported the file
+        // header as the "landed on" text). Treat like an empty read: clear
+        // and retry once with a longer poll window before declaring a
+        // mismatch.
+        const payloadBlocks = payload
+          ? splitTopLevelParagraphs(extractBodyLayouts(stripTrackedDeletions(payload)) ?? '').length
+          : 0;
+        // Stale/corrupt signature: a verified PARAGRAPH selection must yield
+        // exactly ONE top-level body block. Anything else — a whole-document
+        // payload (many blocks), or a truncated/empty read (zero blocks, e.g.
+        // the preview degrading to the "#LyX … \lyxformat" header lines,
+        // live-found 2026-12 Linux) — is a stale clipboard read, not a landing.
+        const staleWholeDoc = payload !== null && payloadBlocks !== 1;
+        if (verify.ok || attemptNo === 2 || (verify.actual !== '' && !staleWholeDoc)) {
           return {
             ok: verify.ok,
             payload,
             reason: verify.ok ? null : 'mismatch',
-            actual: verify.actual,
+            // A stale whole-document read is clipboard contention, not a
+            // landing — report it as an empty read so the error says so.
+            actual: verify.ok || !staleWholeDoc ? verify.actual : '',
           };
         }
-        // Empty read: clear the (possibly stale) selection and retry once
-        // with a longer poll window before declaring a mismatch.
+        // Empty or stale read: clear the (possibly stale) selection and retry
+        // once with a longer poll window before declaring a mismatch.
         await session.state.lyx.clearSelection();
       }
       return { ok: false, payload: null, reason: 'mismatch', actual: '' };
@@ -732,6 +753,23 @@ function createLyxBackend(
       }
       } // from-the-top walk fallback
     } // jump failed → walk branch
+    // Beamer/inset-heavy documents can have a SYSTEMATIC outline-vs-walk
+    // offset (live-found 2026-12, Diapositivas Candidatura.lyx: targeting
+    // p153 landed on p147 — off by 6). When the landing spot is identifiable,
+    // walk the delta and re-verify instead of failing outright.
+    if (!attempt.ok && attempt.reason === 'mismatch' && attempt.actual !== '') {
+      const actualNorm = normalizeForCompare(attempt.actual);
+      const landedIdx = actualNorm
+        ? ctx.outline.findIndex((e) => isLikelyMatch(normalizeForCompare(e.preview), actualNorm))
+        : -1;
+      if (landedIdx >= 0 && landedIdx + 1 !== target) {
+        const delta = target - (landedIdx + 1);
+        const func = delta > 0 ? ('paragraph-down' as const) : ('paragraph-up' as const);
+        if (await session.state.lyx.walkBulk(func, Math.abs(delta))) {
+          attempt = await selectAndVerify();
+        }
+      }
+    }
     if (!attempt.ok) {
       logError(
         `[lyx] gotoParagraph p${target} mode=${mode} via=${viaJump ? 'jump-then-walk' : 'walk'} ` +
