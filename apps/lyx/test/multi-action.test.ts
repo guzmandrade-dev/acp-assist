@@ -53,7 +53,7 @@ const fakeDocText = (paragraphs: Array<{ layout: string; text: string }>) =>
     '',
     '\\begin_body',
     '',
-    paragraphs.map((p) => `\\begin_layout ${p.layout}\n${p.text}\n\\end_layout`).join('\n\n'),
+    paragraphs.filter((p) => p.text !== 'WALKONLY').map((p) => `\\begin_layout ${p.layout}\n${p.text}\n\\end_layout`).join('\n\n'),
     '',
     '\\end_body',
     '\\end_document',
@@ -122,7 +122,7 @@ class FailingAgent implements AgentRunner {
  */
 function fakeLyx(
   doc: FakeDoc,
-  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean } = {},
+  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number } = {},
 ) {
   let cursor = 0;
   let selection: { p: number; start: number; end: number } | null = null;
@@ -169,6 +169,14 @@ function fakeLyx(
         (globalThis as { __clipText?: string }).__clipText = '';
         return true;
       }
+      // Test hook: simulate a stale WHOLE-DOCUMENT payload on the clipboard
+      // (leftover paste payload that LyX's copy did not displace — live-found
+      // 2026-12 Linux, verifier reported the file header as "landed on").
+      if (hooks.staleWholeDocCopyTimes && hooks.staleWholeDocCopyTimes > 0) {
+        hooks.staleWholeDocCopyTimes -= 1;
+        (globalThis as { __clipDoc?: string }).__clipDoc = fakeDocText(doc.paragraphs);
+        return true;
+      }
       const para = doc.paragraphs[selection.p];
       const copied = fakeDocText([
         { layout: para.layout, text: para.text.slice(selection.start, selection.end) },
@@ -204,6 +212,10 @@ function fakeLyx(
       // walk must reproduce that, otherwise the fake walk and the outline
       // disagree about empty shells exactly like the real run did.
       let next = cursor + 1;
+      // Rows marked SKIPROW simulate blocks the live walk never lands on
+      // (beamer frame/inset rows, live-found 2026-12: Diapositivas Candidatura
+      // p153 landed on p147) — the outline counts them, the walk skips them,
+      // producing a systematic offset that persists across re-walks.
       while (next < doc.paragraphs.length && doc.paragraphs[next].text === '') next += 1;
       if (next >= doc.paragraphs.length) return false;
       cursor = next;
@@ -336,7 +348,7 @@ interface Harness {
 
 async function startHarness(
   replies: string[],
-  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean } = {},
+  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number } = {},
   agentOverride?: AgentRunner,
   extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }> } = {},
 ): Promise<Harness> {
@@ -673,6 +685,107 @@ describe('multi-action runs over the message stream', () => {
     // (jump skipped by the probe, no landing info) used the from-top bulk
     // walk — exactly one buffer-begin across the run.
     expect(harness.lyx.client.calls.begin).toBe(1);
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
+  it('retries the verification copy when the clipboard holds a stale whole-document payload (live-found 2026-12 Linux)', async () => {
+    // First copy read returns a whole-document payload (stale paste
+    // payload); the verifier must treat it like an empty read (clear +
+    // retry) instead of reporting the file header as a mis-landing.
+    const harness = await startHarness(
+      [
+        'Rewriting the first body.\n```lyx\n\\begin_layout Standard\nfirst body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Done.\n[ACTION: none]',
+      ],
+      { staleWholeDocCopyTimes: 1 },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite the first body' }),
+    });
+    const frames = await readSse(res);
+
+    expect(harness.doc.paragraphs[1].text).toBe('first body rewritten');
+    expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
+    expect(frames.some((f) => typeof f.error === 'string' && f.error.includes('targeting failed'))).toBe(false);
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
+  it('reports clipboard contention (not a mis-landing) when the stale payload persists (live-found 2026-12 Linux)', async () => {
+    // Persistent stale whole-document payload on every copy: the verifier
+    // must fail with the clipboard-contention error, not "landed on <header>".
+    const harness = await startHarness(
+      [
+        'Rewriting the first body.\n```lyx\n\\begin_layout Standard\nfirst body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Done.\n[ACTION: none]',
+      ],
+      { staleWholeDocCopyTimes: 99 },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite the first body' }),
+    });
+    const frames = await readSse(res);
+
+    const err = frames.find((f) => typeof f.error === 'string')?.error ?? '';
+    expect(err).toContain('could not be verified');
+    expect(err).not.toContain('landed on');
+    expect(harness.doc.paragraphs[1].text).not.toBe('first body rewritten');
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
+  it('recovers a systematic outline-vs-walk offset via delta correction (beamer, live-found 2026-12)', async () => {
+    // WALKONLY rows exist in the live paragraph walk but are not in the saved
+    // file (beamer frame-title/inset rows), so the file outline counts fewer
+    // rows than the walk: 152 downs for [p153] landed on [p147] in the real
+    // Diapositivas Candidatura run. The walk must identify the landing and
+    // walk the delta instead of failing the targeting.
+    const paragraphs = [
+      { layout: 'Title', text: 'slides' },
+      ...Array.from({ length: 6 }, () => ({ layout: 'Standard', text: 'WALKONLY' })),
+      ...Array.from({ length: 10 }, (_, i) => ({ layout: 'Standard', text: `body ${i + 1}` })),
+    ];
+    // Outline (file) rows: p1 title, p2..p11 = body 1..10. Walk rows include
+    // the 6 WALKONLY rows, so [p10] (= body 9, walk row 15) needs 9 downs but
+    // 9 downs from row 0 land on walk row 9 = outline p4 (body 3): off by 6.
+    const harness = await startHarness(
+      [
+        'Rewriting p10.\n```lyx\n\\begin_layout Standard\nbody 9 rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p10]',
+        'Done.\n[ACTION: none]',
+      ],
+      { failGoto: true },
+      undefined,
+      { paragraphs },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p10' }),
+    });
+    const frames = await readSse(res);
+
+    // body 9 is walk row 15 = paragraphs[15]; the edit must land there, not on
+    // body 3 (paragraphs[9], where the raw walk landed).
+    expect(harness.doc.paragraphs[15].text).toBe('body 9 rewritten');
+    expect(harness.doc.paragraphs[9].text).toBe('body 3');
+    expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
     expect(frames.at(-1)).toEqual({ done: true });
   });
 
