@@ -99,10 +99,16 @@ describe('roundtrip fixture: clipboard payload layer', () => {
     expect(splitTopLevelParagraphs(extractBodyLayouts(back!.toString('utf8'))!)).toHaveLength(7);
   });
 
-  it('live OS clipboard round-trip (opt-in: LYX_LIVE_CLIPBOARD=1, Windows only)', async () => {
+  it('live OS clipboard round-trip (opt-in: LYX_LIVE_CLIPBOARD=1)', async () => {
     // Would have caught the 2026-10-04 Electron custom-format bug (payload
-    // written as a string instead of bytes -> LyX fell back to literal text).
-    if (process.env.LYX_LIVE_CLIPBOARD !== '1' || process.platform !== 'win32') return;
+    // written as a string instead of bytes -> LyX fell back to literal text)
+    // and the 2026 Linux wl-copy daemon-holds-the-pipe hang.
+    if (
+      process.env.LYX_LIVE_CLIPBOARD !== '1' ||
+      (process.platform !== 'win32' && process.platform !== 'linux')
+    ) {
+      return;
+    }
     const { createNativeClipboard } = await import('../src/clipboard/native-clipboard.js');
     const native = createNativeClipboard();
     const clip = new LyxClipboard(native);

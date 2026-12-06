@@ -18,6 +18,7 @@
  * used, so LyxClipboard does not change.
  */
 import { spawn } from 'node:child_process';
+import * as fs from 'node:fs';
 import type { RawClipboard } from './lyx-clipboard.js';
 
 const LYX_FORMAT = 'application/x-lyx';
@@ -41,7 +42,15 @@ function runProcess(
   command: string,
   args: string[],
   input?: string,
+  opts?: { waitForClose?: boolean },
 ): Promise<{ code: number; stdout: string; stderr: string }> {
+  // waitForClose=false resolves on 'exit' instead of 'close'. wl-copy/xclip
+  // FORK a background child to serve the selection; that child inherits the
+  // stdout/stderr pipes, so 'close' only fires when the daemon dies (i.e.
+  // when another app takes the clipboard) — live-verified to hang 20s+.
+  // Readers (wl-paste / xclip -o) exit on their own and must keep waiting
+  // for 'close' so no trailing stdout is lost.
+  const waitForClose = opts?.waitForClose ?? true;
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { windowsHide: true });
     let stdout = '';
@@ -51,7 +60,9 @@ function runProcess(
     child.stdout?.on('data', (d: string) => (stdout += d));
     child.stderr?.on('data', (d: string) => (stderr += d));
     child.on('error', reject);
-    child.on('close', (code) => resolve({ code: code ?? -1, stdout, stderr }));
+    const done = (code: number | null) => resolve({ code: code ?? -1, stdout, stderr });
+    if (waitForClose) child.on('close', done);
+    else child.on('exit', done);
     if (input !== undefined) child.stdin?.end(input, 'utf8');
     else child.stdin?.end();
   });
@@ -314,22 +325,86 @@ function windowsClipboard(): RawClipboard {
 
 // --- linux -----------------------------------------------------------------
 
-/** True when running under a Wayland session (wl-copy needed). */
+/** True when running under a Wayland session (wl-copy preferred). */
 function isWayland(): boolean {
   return Boolean(process.env.WAYLAND_DISPLAY || process.env.WAYLAND_SOCKET);
 }
 
+function toolAvailable(name: string): boolean {
+  for (const dir of (process.env.PATH ?? '').split(':')) {
+    if (!dir) continue;
+    try {
+      fs.accessSync(`${dir}/${name}`, fs.constants.X_OK);
+      return true;
+    } catch {
+      /* keep looking */
+    }
+  }
+  return false;
+}
+
+/**
+ * Pick the clipboard tool for this session, falling back to whichever of
+ * wl-copy/xclip is actually installed (wl-copy on Wayland, xclip via
+ * XWayland on X11; a session may have only one of them).
+ */
+function pickLinuxTool(): 'wl-copy' | 'xclip' {
+  const waylandFirst = isWayland();
+  const pref = waylandFirst ? 'wl-copy' : 'xclip';
+  const alt = waylandFirst ? 'xclip' : 'wl-copy';
+  if (toolAvailable(pref)) return pref;
+  if (toolAvailable(alt)) return alt;
+  return pref; // let spawn fail with a clear ENOENT the caller can report
+}
+
 function linuxClipboard(): RawClipboard {
-  const tool = isWayland() ? 'wl-copy' : 'xclip';
+  const tool = pickLinuxTool();
+  // Write to BOTH clipboard transports when both tools exist: a Qt app on a
+  // mixed Wayland/X11 session may read either the Wayland or the XWayland
+  // selection, and wl-copy/xclip each own only their own. Live-observed
+  // 2026-12 (KDE Wayland): a wl-copy selection offering ONLY
+  // application/x-lyx was not picked up by LyX's paste (empty paragraphs);
+  // mirroring the payload onto the X11 clipboard as well fixed the paste.
+  const otherTool: string | null =
+    toolAvailable('wl-copy') && toolAvailable('xclip') ? (tool === 'wl-copy' ? 'xclip' : 'wl-copy') : null;
+  const toolLabel = tool === 'wl-copy' ? 'wl-clipboard' : 'xclip';
+  /** Run a clipboard tool that daemonizes; fail loudly on a non-zero exit. */
+  const runCheckedWith = async (
+    t: string,
+    args: string[],
+    input?: string,
+  ): Promise<{ code: number; stdout: string; stderr: string }> => {
+    let r: { code: number; stdout: string; stderr: string };
+    try {
+      // waitForClose=false: the forked selection server inherits our pipes
+      // and would keep 'close' pending until it dies (see runProcess).
+      r = await runProcess(t, args, input, { waitForClose: false });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new Error(
+          `Clipboard tool "${t}" is not installed; install ${toolLabel} ` +
+            '(Wayland: wl-clipboard, X11: xclip) and try again.',
+        );
+      }
+      throw new Error(`${t} failed: ${msg.slice(0, 300)}`);
+    }
+    if (r.code !== 0) {
+      throw new Error(`${t} exited ${r.code}: ${r.stderr.trim().slice(0, 300)}`);
+    }
+    return r;
+  };
+  const runChecked = (args: string[], input?: string) => runCheckedWith(tool, args, input);
   return {
     async hasFormat(format) {
       return (await this.readFormat(format)) !== null;
     },
     async readFormat(format) {
       // wl-paste / xclip both list and output by target type.
-      const cmd = isWayland()
-        ? runProcess('wl-paste', ['--type', format])
-        : runProcess('xclip', ['-selection', 'clipboard', '-o', '-t', format]);
+      const cmd =
+        tool === 'wl-copy'
+          ? runProcess('wl-paste', ['--type', format])
+          : runProcess('xclip', ['-selection', 'clipboard', '-o', '-t', format]);
       try {
         const r = await cmd;
         if (r.code !== 0) return null;
@@ -341,36 +416,49 @@ function linuxClipboard(): RawClipboard {
     async write(formats) {
       // Custom MIME types are native on Linux: write the x-lyx flavor with
       // the platform tool (it serves the clipboard from a forked process).
+      // wl-copy/xclip can only offer ONE MIME type per invocation, so the
+      // text/plain flavor is dropped when an x-lyx payload is present.
       const lyx = formats[LYX_FORMAT];
       const text = formats['text/plain'];
+      const writeWith = async (t: string, args: string[], input: string) => {
+        try {
+          await runCheckedWith(t, args, input);
+        } catch (e) {
+          // The secondary transport is best-effort (e.g. no X server while
+          // on pure Wayland); the primary tool's result decides the outcome.
+          if (t === tool) throw e;
+        }
+      };
       if (typeof lyx !== 'string' && lyx) {
         const input = lyx.toString('utf8');
-        const args = isWayland()
-          ? ['--type', LYX_FORMAT]
-          : ['-selection', 'clipboard', '-t', LYX_FORMAT];
-        await runProcess(tool, args, input);
+        const argsFor = (t: string) =>
+          t === 'wl-copy' ? ['--type', LYX_FORMAT] : ['-selection', 'clipboard', '-t', LYX_FORMAT];
+        await writeWith(tool, argsFor(tool), input);
+        if (otherTool) await writeWith(otherTool, argsFor(otherTool), input);
       } else if (typeof text === 'string') {
-        const args = isWayland() ? [] : ['-selection', 'clipboard'];
-        await runProcess(tool, args, text);
+        const argsFor = (t: string) => (t === 'wl-copy' ? [] : ['-selection', 'clipboard']);
+        await writeWith(tool, argsFor(tool), text);
+        if (otherTool) await writeWith(otherTool, argsFor(otherTool), text);
       }
     },
     async readText() {
-      const r = isWayland()
-        ? await runProcess('wl-paste', ['--no-newline'])
-        : await runProcess('xclip', ['-selection', 'clipboard', '-o']);
+      const r =
+        tool === 'wl-copy'
+          ? await runProcess('wl-paste', ['--no-newline'])
+          : await runProcess('xclip', ['-selection', 'clipboard', '-o']);
       return r.code === 0 ? r.stdout : '';
     },
     async writeText(text) {
       // Same mechanism as clear(): replace the selection with the text
       // (empty text empties the clipboard).
-      const args = isWayland() ? [] : ['-selection', 'clipboard'];
-      await runProcess(tool, args, text);
+      const args = tool === 'wl-copy' ? [] : ['-selection', 'clipboard'];
+      await runChecked(args, text);
     },
     async clear() {
       // wl-copy has a dedicated --clear; xclip replaces the selection with
       // whatever is piped in, so empty stdin empties the clipboard.
-      if (isWayland()) await runProcess('wl-copy', ['--clear']);
-      else await runProcess('xclip', ['-selection', 'clipboard'], '');
+      if (tool === 'wl-copy') await runChecked(['--clear']);
+      else await runChecked(['-selection', 'clipboard'], '');
     },
   };
 }
