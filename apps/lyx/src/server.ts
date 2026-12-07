@@ -1526,7 +1526,35 @@ function createLyxBackend(
           positionError = gotoResult.error;
         }
       }
-      if (positionError) return fail(positionError);
+      if (positionError) {
+        // Clipboard contention during targeting (the copy-verify read came
+        // back empty both attempts — live-found 2026-12-07 KDE): the cursor
+        // landing spot is unverified, but paragraph-targeted edits do not
+        // need the cursor at all — apply them via the direct file write.
+        if (
+          positionError.includes('came back empty on both attempts') &&
+          outcome.body &&
+          (outcome.action === 'rewrite-at' ||
+            outcome.action === 'insert-after' ||
+            outcome.action === 'insert-before' ||
+            outcome.action === 'insert-top')
+        ) {
+          const fbHeader = (await currentHeader(session)) ?? FALLBACK_HEADER;
+          const fileErr = await applyViaFileWrite(session, outcome, fbHeader);
+          if (!fileErr) {
+            return {
+              ok: true,
+              description:
+                describeAction(outcome) +
+                ' (targeting clipboard was busy; applied by direct file write + reload)',
+              target,
+              target2: outcome.target2,
+            };
+          }
+          return fail(positionError + ' The direct file-write fallback also failed: ' + fileErr);
+        }
+        return fail(positionError);
+      }
       const header = (await currentHeader(session)) ?? FALLBACK_HEADER;
       const doc = assemblePasteDocument(header, outcome.body);
       const written = await session.state.clipboard.writeLyxDocumentVerified(doc, outcome.body);

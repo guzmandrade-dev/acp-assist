@@ -459,7 +459,12 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   — live-found 2026-12-07 on KDE after the x-lyx MIME became invisible to
   LyX); a rejected paste is routed into the same undo → alternate-retry →
   direct-file-write chain as a silently lost paste, not treated as a hard
-  failure.
+  failure. Likewise, when the TARGETING copy-verify read comes back empty
+  on both attempts (clipboard busy between LyX's copy and the read — also
+  live-found 2026-12-07 on KDE), paragraph-targeted edits skip the
+  unverifiable cursor choreography entirely and go straight to
+  applyViaFileWrite; only a genuine mismatch (cursor landed on the wrong
+  paragraph) still hard-fails.
 
 ## Pitfalls found while wiring the app (2026-10-03)
 

@@ -837,7 +837,7 @@ describe('multi-action runs over the message stream', () => {
         'Rewriting the first body.\n```lyx\n\\begin_layout Standard\nfirst body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
         'Done.\n[ACTION: none]',
       ],
-      { staleWholeDocCopyTimes: 99 },
+      { staleWholeDocCopyTimes: 99, failReload: true },
     );
     cleanups.push(async () => {
       await new Promise<void>((resolve) => harness.server.close(() => resolve()));
@@ -874,7 +874,7 @@ describe('multi-action runs over the message stream', () => {
         'Rewriting the first body.\n```lyx\n\\begin_layout Standard\nfirst body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
         'Done.\n[ACTION: none]',
       ],
-      { staleCopyTimes: 99 },
+      { staleCopyTimes: 99, failReload: true },
       undefined,
       { paragraphs },
     );
@@ -1022,10 +1022,35 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   });
 
+  it('clipboard contention during targeting falls back to direct file write + reload (live-found 2026-12-07 KDE)', async () => {
+    // The copy-verify read stays empty (clipboard busy between LyX's copy
+    // and the read), so the cursor landing spot cannot be verified. A
+    // paragraph-targeted edit does not need the cursor: it must be applied
+    // via the direct file write + reload instead of failing.
+    const harness = await startHarness(
+      ['Rewriting p2.\n```lyx\n\\\\begin_layout Standard\nsecond body rewritten\n\\\\end_layout\n```\n[ACTION: rewrite-at p2]', 'Done.\n[ACTION: none]'],
+      { emptyCopyTimes: 99 },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+    expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
+    expect(harness.lyx.client.calls.reload).toBe(1);
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    expect(frames.at(-1)).toEqual({ done: true });
+  }, 30_000);
+
   it('fails with the clipboard-contention message when the read stays empty', async () => {
     const harness = await startHarness(
       ['Rewriting p2.\n```lyx\n\\begin_layout Standard\nx\n\\end_layout\n```\n[ACTION: rewrite-at p2]',],
-      { emptyCopyTimes: 99 },
+      { emptyCopyTimes: 99, failReload: true },
     );
     cleanups.push(async () => {
       await new Promise<void>((resolve) => harness.server.close(() => resolve()));
