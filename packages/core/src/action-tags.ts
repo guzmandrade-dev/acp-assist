@@ -88,6 +88,23 @@ export interface ParsedActionTag {
   rawTag: string | null;
 }
 
+/**
+ * The last non-empty line BEFORE the reply's trailing fenced block.
+ * Live-observed 2026-12 (vibe-acp on a beamer doc): the agent emits
+ * "prose\n[ACTION: insert-before p373]\n```lyx\n…\n```" — the tag sits on
+ * the line before the payload fence, so it is neither the last line nor
+ * inside the fence, and the reply degraded to chat-only. Prose is still
+ * never searched: only the single line directly above the final fence.
+ */
+export function lastLineBeforeTrailingFence(reply: string, tagRe: RegExp): RegExpMatchArray | null {
+  const close = reply.lastIndexOf('```');
+  if (close === -1) return null;
+  const open = reply.lastIndexOf('```', Math.max(0, close - 3));
+  if (open === -1 || open === close) return null;
+  const line = lastNonEmptyLine(reply.slice(0, open));
+  return line ? line.match(tagRe) : null;
+}
+
 export function createParseActionTag(grammar: ActionTagGrammar): (reply: string) => ParsedActionTag {
   const re = new RegExp(
     `${ACTION_HEADER}\\s*(${grammar.actions})` +
@@ -95,7 +112,10 @@ export function createParseActionTag(grammar: ActionTagGrammar): (reply: string)
     'i',
   );
   return (reply: string) => {
-    const m = lastNonEmptyLine(reply).match(re) ?? lastFencedMatch(reply, re);
+    const m =
+      lastNonEmptyLine(reply).match(re) ??
+      lastFencedMatch(reply, re) ??
+      lastLineBeforeTrailingFence(reply, re);
     return {
       action: (m?.[1] ?? 'none').toLowerCase(),
       target: m?.[2] ?? null,
