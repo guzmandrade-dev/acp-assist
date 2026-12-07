@@ -875,6 +875,92 @@ function createLyxBackend(
     return 'Paste verification failed: the pasted content is not in the document.';
   }
 
+  /**
+   * Clipboard-free fallback for PIPE mode (live-found 2026-12-07, KDE
+   * Wayland without xclip: the wl-copy x-lyx selection is never delivered,
+   * so every paste lands empty and there is no alternate transport to retry
+   * with). Applies the edit by rewriting the document FILE directly — the
+   * buffer is clean at this point because verifyPasteLandedInFile just saved
+   * it — then tells LyX to clear the external-modification flag and reload.
+   * The effect is verified from the re-read file, never from the reload
+   * reply. Only paragraph-targeted actions are supported (the selection-
+   * based rewrite/insert have no stable [pN] to splice at). Returns null on
+   * success, an error message otherwise.
+   */
+  async function applyViaFileWrite(
+    session: CompanionSession<LyxState>,
+    outcome: ActionOutcome,
+    header: string,
+  ): Promise<string | null> {
+    try {
+      return await applyViaFileWriteInner(session, outcome, header);
+    } catch (e) {
+      return `direct-write fallback error: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  async function applyViaFileWriteInner(
+    session: CompanionSession<LyxState>,
+    outcome: ActionOutcome,
+    header: string,
+  ): Promise<string | null> {
+    const filePath = session.state.documentPath;
+    if (!filePath) return 'no saved document to rewrite';
+    if (!outcome.body) return 'no body to apply';
+    const target = outcome.target ?? 0;
+    let mode: 'replace' | 'after' | 'before';
+    switch (outcome.action) {
+      case 'rewrite-at':
+        mode = 'replace';
+        break;
+      case 'insert-after':
+        mode = 'after';
+        break;
+      case 'insert-before':
+        mode = 'before';
+        break;
+      case 'insert-top':
+        mode = 'before';
+        break;
+      default:
+        return `the direct-write fallback does not support [ACTION: ${outcome.action}]`;
+    }
+    const snap = await readDocumentSnapshot(session);
+    const blocks = splitTopLevelParagraphs(snap.ctx.body);
+    const outline = snap.ctx.outline;
+    const idx = outcome.action === 'insert-top' ? 0 : target - 1;
+    if (idx < 0 || idx >= blocks.length) {
+      return `target [p${target}] is out of range (document has ${blocks.length} paragraphs)`;
+    }
+    // Line surgery on the raw file: the outline's `line` is the 1-based file
+    // line of the paragraph's \begin_layout, and splitTopLevelParagraphs is
+    // aligned with the outline ids (both skip truly empty shells).
+    const lines = snap.raw.split('\n');
+    const startLine = outline[idx]!.line - 1;
+    const blockLineCount = blocks[idx]!.split('\n').length;
+    const bodyLines = outcome.body.replace(/\r?\n+$/, '').split('\n');
+    if (mode === 'replace') lines.splice(startLine, blockLineCount, ...bodyLines);
+    else if (mode === 'after') lines.splice(startLine + blockLineCount, 0, ...bodyLines);
+    else lines.splice(startLine, 0, ...bodyLines);
+    await fs.writeFile(filePath, lines.join('\n'), 'utf8');
+    session.state.docSnapshot = null;
+    await session.state.lyx.clearExternalModification();
+    await session.state.lyx.reloadFromDisk();
+    // Verify from the file on disk (the reload reply is not trustworthy).
+    const check = await readDocumentSnapshot(session);
+    const wantCtx = buildDocumentContext(assemblePasteDocument(header, outcome.body));
+    const want = wantCtx.outline.map((o) => normalizeForCompare(o.preview ?? '')).filter((t) => t.length > 0);
+    const disk = check.ctx.outline.map((o) => normalizeForCompare(o.preview ?? ''));
+    for (let i = 0; i + want.length <= disk.length; i++) {
+      if (want.every((w, j) => isLikelyMatch(w, disk[i + j] ?? ''))) return null;
+    }
+    logError(
+      `[lyx] direct-write fallback action=${outcome.action}: edited blocks not found after file rewrite`,
+      new Error(`want=${want.map((w) => w.slice(0, 60)).join(' | ')}`),
+    );
+    return 'Paste verification failed: the direct file rewrite did not produce the expected paragraphs.';
+  }
+
   async function verifyPasteInBuffer(
     session: CompanionSession<LyxState>,
     outcome: ActionOutcome,
@@ -1477,11 +1563,27 @@ function createLyxBackend(
           }
         }
         if (verr) {
+          // No alternate clipboard transport helped (or none exists, e.g.
+          // Wayland without xclip): apply the edit by rewriting the document
+          // file directly and having LyX reload it — the clipboard is not
+          // involved at all.
+          const fileErr = await applyViaFileWrite(session, outcome, header);
+          if (!fileErr) {
+            return {
+              ok: true,
+              description:
+                describeAction(outcome) +
+                ' (clipboard paste delivered nothing; applied by direct file write + reload)',
+              target,
+              target2: outcome.target2,
+            };
+          }
           return fail(
             verr +
-              ' The paste channel delivered nothing to LyX (nothing was left in the document). ' +
-              'On KDE Wayland this happens when the clipboard manager strips the custom MIME type: ' +
-              'disable klipper clipboard sync (System Settings > Clipboard) or run LyX under X11 ' +
+              ' The paste channel delivered nothing to LyX, and the direct file-write fallback failed: ' +
+              fileErr +
+              ' On KDE Wayland the empty paste happens when the clipboard manager strips the custom MIME ' +
+              'type: disable klipper clipboard sync (System Settings > Clipboard) or run LyX under X11 ' +
               'with xclip installed.',
           );
         }

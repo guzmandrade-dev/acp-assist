@@ -444,10 +444,17 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   pasted blocks to appear as a contiguous run (`verifyPasteLandedInFile` in
   server.ts). On failure it undoes, optionally retries once through an
   alternate clipboard transport (`RawClipboard.writeAlternate`, served by
-  the other of wl-copy/xclip when installed), and otherwise fails the edit
-  with an honest "Paste verification failed …" message instead of leaving
-  empty frames. So on Wayland-without-xclip the retry leg never fires, but
-  a silently lost paste can no longer masquerade as success.
+  the other of wl-copy/xclip when installed), and when that is unavailable
+  or also fails it falls back to `applyViaFileWrite`: splice the edit into
+  the document FILE directly (line surgery via the outline's `line`
+  numbers — the buffer is clean because the verifier just saved), then
+  `buffer-external-modification-clear` + `buffer-reload`, verified again
+  from the re-read file. So on Wayland-without-xclip edits still land (no
+  clipboard involved); only if every leg fails does the run report an
+  honest "Paste verification failed …" instead of leaving empty frames.
+  The fallback supports only paragraph-targeted actions (rewrite-at /
+  insert-after / insert-before / insert-top); selection-based rewrite /
+  insert still need a working clipboard.
 
 ## Pitfalls found while wiring the app (2026-10-03)
 

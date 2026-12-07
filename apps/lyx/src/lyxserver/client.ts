@@ -741,6 +741,20 @@ export class LyxServerClient extends EventEmitter {
     await this.request('paste');
   }
 
+  /** Clear the "modified externally" flag so a reload from disk is accepted. */
+  async clearExternalModification(): Promise<void> {
+    await this.tryRequest('buffer-external-modification-clear');
+  }
+
+  /**
+   * Reload the buffer from its file on disk. Returns false when LyX did not
+   * answer (deaf pipe / modal busy) — the caller must verify the effect from
+   * the file, not from this return value.
+   */
+  async reloadFromDisk(): Promise<boolean> {
+    return (await this.tryRequest('buffer-reload')) !== null;
+  }
+
   /** Type plain text at the cursor, replacing the active selection. */
   async insertText(text: string): Promise<void> {
     await this.request('self-insert', text);

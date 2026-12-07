@@ -122,14 +122,14 @@ class FailingAgent implements AgentRunner {
  */
 function fakeLyx(
   doc: FakeDoc,
-  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number } = {},
+  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean } = {},
 ) {
   let cursor = 0;
   let selection: { p: number; start: number; end: number } | null = null;
   let fileOverride: string | null = null;
   const clip = { text: '' };
   const client = {
-    calls: { save: 0, paste: 0, copy: 0, undo: 0, goto: 0, begin: 0 },
+    calls: { save: 0, paste: 0, copy: 0, undo: 0, goto: 0, begin: 0, reload: 0 },
     mode: hooks.writeOnly ? 'write-only' : 'pipe',
     /** Test hook: simulate the user focusing another LyX window mid-run. */
     setFile(f: string | null) {
@@ -314,6 +314,13 @@ function fakeLyx(
     async undo() {
       client.calls.undo += 1;
     },
+    async clearExternalModification() {},
+    async reloadFromDisk() {
+      client.calls.reload += 1;
+      // Test hook: simulate LyX refusing the reload (modal busy / deaf pipe).
+      if (hooks.failReload) throw new Error('buffer-reload rejected');
+      return true;
+    },
   };
   return { client: client as unknown as Partial<LyxServerClient>, clip };
 }
@@ -356,7 +363,7 @@ interface Harness {
 
 async function startHarness(
   replies: string[],
-  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number } = {},
+  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean } = {},
   agentOverride?: AgentRunner,
   extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }> } = {},
 ): Promise<Harness> {
@@ -579,16 +586,15 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   });
 
-  it('pipe mode: a lost paste is detected from the file, undone, and reported (no alternate transport)', async () => {
+  it('pipe mode: a lost paste falls back to a direct file write + reload (KDE Wayland, no xclip)', async () => {
     // KDE Wayland regression: wl-copy selection with only application/x-lyx
     // is not accepted by LyX, so the paste replies success but lands nothing.
-    // Pipe mode must save, re-parse, find no pasted blocks, undo, and report
-    // honestly instead of leaving an empty frame. With no alternate clipboard
-    // tool the retry leg is skipped.
+    // With no alternate clipboard transport, the edit must be applied by
+    // rewriting the document file and having LyX reload — verified from disk.
     const harness = await startHarness(
       [
         'Rewriting p2.\n```lyx\n\\\\begin_layout Standard\nsecond body rewritten\n\\\\end_layout\n```\n[ACTION: rewrite-at p2]',
-        'Should not be reached.\n[ACTION: none]',
+        'Done.\n[ACTION: none]',
       ],
       { noPaste: true },
     );
@@ -604,9 +610,42 @@ describe('multi-action runs over the message stream', () => {
     });
     const frames = await readSse(res);
 
-    expect(frames.some((f) => typeof f.error === 'string' && f.error.includes('Paste verification failed'))).toBe(true);
+    // The lost paste was undone, then the edit landed via the file fallback
+    // (file rewritten on disk + buffer-reload issued; in real LyX the reload
+    // makes the buffer match the file, so the later after-run save is a
+    // no-op — the fake rewrites from its in-memory paragraphs instead):
     expect(harness.lyx.client.calls.undo).toBe(1);
-    expect(harness.doc.paragraphs[1].text).toBe('first body');
+    expect(harness.lyx.client.calls.reload).toBe(1);
+    expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
+  it('pipe mode: a lost paste with a failing file fallback is reported honestly', async () => {
+    // Same KDE Wayland scenario, but LyX also refuses the reload — nothing
+    // landed anywhere, so the run must undo and report, not fake success.
+    const harness = await startHarness(
+      [
+        'Rewriting p2.\n```lyx\n\\\\begin_layout Standard\nsecond body rewritten\n\\\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Should not be reached.\n[ACTION: none]',
+      ],
+      { noPaste: true, failReload: true },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+
+    expect(frames.some((f) => typeof f.error === 'string' && f.error.includes('Paste verification failed'))).toBe(true);
+    expect(frames.some((f) => typeof f.error === 'string' && f.error.includes('direct file-write fallback'))).toBe(true);
+    expect(harness.lyx.client.calls.undo).toBe(1);
     expect(frames.some((f) => typeof f.applied === 'string')).toBe(false);
     expect(frames.at(-1)).toEqual({ done: true });
   });
