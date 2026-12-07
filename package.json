@@ -1,6 +1,6 @@
 {
   "name": "acp-assist",
-  "version": "1.20.8",
+  "version": "1.20.9",
   "private": true,
   "description": "One ACP assistant for LyX, LibreOffice, ONLYOFFICE and structured PDF review, with shared core and panel packages.",
   "type": "module",
