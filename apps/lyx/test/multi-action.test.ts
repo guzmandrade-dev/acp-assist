@@ -122,7 +122,7 @@ class FailingAgent implements AgentRunner {
  */
 function fakeLyx(
   doc: FakeDoc,
-  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean } = {},
+  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean; rawDoc?: string } = {},
 ) {
   let cursor = 0;
   let selection: { p: number; start: number; end: number } | null = null;
@@ -155,7 +155,7 @@ function fakeLyx(
       client.calls.save += 1;
       // Test hook: simulate the blind buffer-write landing late on disk.
       if (hooks.saveDelayMs) await new Promise((r) => setTimeout(r, hooks.saveDelayMs));
-      await fs.writeFile(doc.file, fakeDocText(doc.paragraphs), 'utf8');
+      await fs.writeFile(doc.file, hooks.rawDoc ?? fakeDocText(doc.paragraphs), 'utf8');
     },
     async copySelection() {
       client.calls.copy += 1;
@@ -367,11 +367,12 @@ interface Harness {
 
 async function startHarness(
   replies: string[],
-  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean } = {},
+  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean; rawDoc?: string } = {},
   agentOverride?: AgentRunner,
-  extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }> } = {},
+  extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }>; rawDoc?: string } = {},
 ): Promise<Harness> {
   const doc = await writeFakeDoc(extraOptions.paragraphs);
+  if (extraOptions.rawDoc) await fs.writeFile(doc.file, extraOptions.rawDoc, 'utf8');
   const lyx = fakeLyx(doc, lyxHooks);
   const agent = agentOverride ?? new FakeAgent(replies);
   const app = createServer({
@@ -653,6 +654,77 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
     expect(frames.at(-1)).toEqual({ done: true });
   });
+
+  it('pipe mode: the file-write fallback splices beamer frames with nested layouts correctly (live-found 2026-12-07)', async () => {
+    // Beamer docs nest \begin_layout inside \begin_deeper inside a Frame
+    // layout. The fallback's splice must track layout depth (a naive scan
+    // closes the block at the first nested \end_layout) and the outline's
+    // `line` is 0-based — both broke the splice on the real beamer file.
+    const beamer = [
+      '#LyX 2.5 created this file.',
+      '\\lyxformat 643',
+      '\\begin_document',
+      '\\begin_header',
+      '\\textclass beamer',
+      '\\end_header',
+      '',
+      '\\begin_body',
+      '',
+      '\\begin_layout Frame',
+      '\\begin_inset Argument 1',
+      '\\end_inset',
+      'Frame Title',
+      '\\end_layout',
+      '',
+      '\\begin_layout Standard',
+      '\\begin_deeper',
+      '\\begin_layout Itemize',
+      'First item',
+      '\\end_layout',
+      '',
+      '\\begin_layout Itemize',
+      'Second item with \\begin_inset Formula $x^2$',
+      '\\end_inset',
+      ' inside',
+      '\\end_layout',
+      '\\end_deeper',
+      '\\end_layout',
+      '',
+      '\\begin_layout Standard',
+      'After frame',
+      '\\end_layout',
+      '',
+      '\\end_body',
+      '\\end_document',
+    ].join('\n');
+    const harness = await startHarness(
+      [
+        'Rewriting p2.\n```lyx\n\\begin_layout Standard\nrewritten frame body\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Done.\n[ACTION: none]',
+      ],
+      { emptyCopyTimes: 99, rawDoc: beamer },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+    // Contention during targeting -> direct file write on the beamer file.
+    expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
+    expect(harness.lyx.client.calls.reload).toBe(1);
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    // The fallback's internal from-disk verification already guarantees the
+    // spliced file parses and contains the expected paragraphs (a wrong
+    // splice — e.g. closing at a nested \end_layout — fails verification
+    // and would surface as an error frame here). The fake's later save()
+    // rewrites the original raw doc, so disk content is not asserted.
+    expect(frames.at(-1)).toEqual({ done: true });
+  }, 30_000);
 
   it('pipe mode: a lost paste with a failing file fallback is reported honestly', async () => {
     // Same KDE Wayland scenario, but LyX also refuses the reload — nothing

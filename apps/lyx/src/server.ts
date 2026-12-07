@@ -29,6 +29,7 @@ import {
   extractBodyLayouts,
   splitTopLevelParagraphs,
   stripTrackedDeletions,
+  isEmptyParagraphBlock,
   findMarkupProblems,
   extractFormulaContents,
   type DocumentContext,
@@ -875,6 +876,39 @@ function createLyxBackend(
     return 'Paste verification failed: the pasted content is not in the document.';
   }
 
+
+  /**
+   * Line ranges (0-based, inclusive) of the outermost \begin_layout …
+   * \end_layout blocks in the raw file, skipping truly empty shells so the
+   * ranges align 1:1 with the outline's [pN] ids. Nested layouts (beamer
+   * \begin_deeper) and insets are tracked by depth so a nested \end_layout
+   * never closes an outer block.
+   */
+  function topLevelBlockRanges(lines: string[]): { start: number; end: number }[] {
+    const ranges: { start: number; end: number }[] = [];
+    let start = -1;
+    let layoutDepth = 0;
+    let insetDepth = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i] ?? '';
+      if (/^\\begin_layout\b/.test(line)) {
+        if (layoutDepth === 0 && insetDepth === 0) start = i;
+        layoutDepth++;
+      } else if (/^\\end_layout\b/.test(line)) {
+        layoutDepth = Math.max(0, layoutDepth - 1);
+        if (layoutDepth === 0 && insetDepth === 0 && start >= 0) {
+          if (!isEmptyParagraphBlock(lines.slice(start, i + 1).join('\n'))) {
+            ranges.push({ start, end: i });
+          }
+          start = -1;
+        }
+      }
+      if (/^\\begin_inset\b/.test(line)) insetDepth++;
+      if (/^\\end_inset\b/.test(line)) insetDepth = Math.max(0, insetDepth - 1);
+    }
+    return ranges;
+  }
+
   /**
    * Clipboard-free fallback for PIPE mode (live-found 2026-12-07, KDE
    * Wayland without xclip: the wl-copy x-lyx selection is never delivered,
@@ -926,22 +960,27 @@ function createLyxBackend(
         return `the direct-write fallback does not support [ACTION: ${outcome.action}]`;
     }
     const snap = await readDocumentSnapshot(session);
-    const blocks = splitTopLevelParagraphs(snap.ctx.body);
     const outline = snap.ctx.outline;
     const idx = outcome.action === 'insert-top' ? 0 : target - 1;
-    if (idx < 0 || idx >= blocks.length) {
-      return `target [p${target}] is out of range (document has ${blocks.length} paragraphs)`;
+    if (idx < 0 || idx >= outline.length) {
+      return `target [p${target}] is out of range (document has ${outline.length} paragraphs)`;
     }
-    // Line surgery on the raw file: the outline's `line` is the 1-based file
-    // line of the paragraph's \begin_layout, and splitTopLevelParagraphs is
-    // aligned with the outline ids (both skip truly empty shells).
+    // Line surgery on the raw file. Scan the outermost \begin_layout …
+    // \end_layout ranges directly (tracking nested layouts via \begin_deeper
+    // and insets via \begin_inset depth) — splitTopLevelParagraphs splits at
+    // nested \end_layout lines in beamer files, and the outline's `line` is
+    // 0-based (parser), so neither is safe to splice by. Truly empty shells
+    // are skipped so the ranges line up with the outline's [pN] ids.
     const lines = snap.raw.split('\n');
-    const startLine = outline[idx]!.line - 1;
-    const blockLineCount = blocks[idx]!.split('\n').length;
+    const ranges = topLevelBlockRanges(lines);
+    if (idx >= ranges.length) {
+      return `target [p${target}] is out of range (found ${ranges.length} spliceable paragraphs)`;
+    }
+    const range = ranges[idx]!;
     const bodyLines = outcome.body.replace(/\r?\n+$/, '').split('\n');
-    if (mode === 'replace') lines.splice(startLine, blockLineCount, ...bodyLines);
-    else if (mode === 'after') lines.splice(startLine + blockLineCount, 0, ...bodyLines);
-    else lines.splice(startLine, 0, ...bodyLines);
+    if (mode === 'replace') lines.splice(range.start, range.end - range.start + 1, ...bodyLines);
+    else if (mode === 'after') lines.splice(range.end + 1, 0, ...bodyLines);
+    else lines.splice(range.start, 0, ...bodyLines);
     await fs.writeFile(filePath, lines.join('\n'), 'utf8');
     session.state.docSnapshot = null;
     await session.state.lyx.clearExternalModification();

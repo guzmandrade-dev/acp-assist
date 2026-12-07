@@ -464,7 +464,15 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   live-found 2026-12-07 on KDE), paragraph-targeted edits skip the
   unverifiable cursor choreography entirely and go straight to
   applyViaFileWrite; only a genuine mismatch (cursor landed on the wrong
-  paragraph) still hard-fails.
+  paragraph) still hard-fails. The splice scans the raw file for outermost
+  \begin_layout … \end_layout ranges with layout/inset depth tracking —
+  do NOT splice by the outline's `line` (it is 0-based in the parser, live-
+  found 2026-12-07) or via splitTopLevelParagraphs (it closes a block at
+  the first NESTED \end_layout, which mis-splits beamer \begin_deeper
+  frames; live-found 2026-12-07 on the beamer slides file, where the
+  fallback wrote a corrupted file and verification failed). The "Revert to
+  saved document?" modal LyX shows after the file write is expected — the
+  buffer-external-modification-clear + buffer-reload pair handles it.
 
 ## Pitfalls found while wiring the app (2026-10-03)
 
