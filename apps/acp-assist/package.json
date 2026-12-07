@@ -32,14 +32,14 @@
   "homepage": "https://github.com/guzmandrade-dev/acp-assist#readme",
   "devDependencies": {
     "@types/express": "^5.0.6",
-    "@types/node": "^26.1.1",
-    "electron": "45.4.1",
+    "@types/node": "^26.6.11",
+    "electron": "45.5.0",
     "electron-builder": "^26.15.3",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^2.9.1",
+    "@agentclientprotocol/sdk": "^2.12.0",
     "@acp-assist/core": "*",
     "@acp-assist/panel": "*",
     "lyx-acp-assist": "*",
