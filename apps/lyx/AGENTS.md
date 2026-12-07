@@ -390,6 +390,16 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   last-line → inside-fence → before-fence, so a quoted example before the
   fence still loses to a real tag inside it. Tests in
   `apps/lyx/test/server.test.ts` ("agent action parsing").
+- **Clear-before-copy in the pipe-mode verifier (live-found 2026-12 Linux,
+  v1.20.5 run):** the p23 failure landed on text that is NOT in the saved
+  file ("Hice estas diapositivas…") — the verification `copy` read a stale
+  non-empty payload because LyX's copy had not displaced the previous
+  clipboard owner when the first poll read ran (a stale read is non-null,
+  so the poll accepted it immediately). `selectAndVerify` now CLEARS the
+  clipboard before each copy: after a clear, a stale read is null and the
+  poll waits for the fresh payload; if nothing arrives, the honest
+  "could not be verified … clipboard busy" error fires instead of a fake
+  mis-landing. Test: "persistent stale payload" in multi-action.test.ts.
 - **Stale whole-document clipboard read misreported as a mis-landing
   (live-found 2026-12 Linux, Diapositivas Candidatura):** the verification
   `copy` read back a leftover whole-document paste payload (clipboard

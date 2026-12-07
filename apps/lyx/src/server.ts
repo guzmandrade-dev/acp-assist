@@ -635,6 +635,13 @@ function createLyxBackend(
       actual: string;
     }> => {
       for (let attemptNo = 1; attemptNo <= 2; attemptNo++) {
+        // Clear the clipboard BEFORE the copy: the first poll read must not
+        // accept a stale non-empty payload left by an earlier copy (live-found
+        // 2026-12 Linux: the verifier compared against old copied text — even
+        // the file header — because LyX's copy had not displaced the previous
+        // owner yet when the first read ran). After a clear, a stale read is
+        // null and the poll waits for the fresh payload.
+        await session.state.clipboard.clear().catch(() => {});
         const selected = await session.state.lyx.paragraphSelect();
         if (!selected) return { ok: false, payload: null, reason: 'select', actual: '' };
         // Write-only (deaf pipe): skip the clipboard copy-verify — it is slow

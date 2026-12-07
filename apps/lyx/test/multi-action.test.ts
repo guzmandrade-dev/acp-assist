@@ -122,7 +122,7 @@ class FailingAgent implements AgentRunner {
  */
 function fakeLyx(
   doc: FakeDoc,
-  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number } = {},
+  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number } = {},
 ) {
   let cursor = 0;
   let selection: { p: number; start: number; end: number } | null = null;
@@ -175,6 +175,13 @@ function fakeLyx(
       if (hooks.staleWholeDocCopyTimes && hooks.staleWholeDocCopyTimes > 0) {
         hooks.staleWholeDocCopyTimes -= 1;
         (globalThis as { __clipDoc?: string }).__clipDoc = fakeDocText(doc.paragraphs);
+        return true;
+      }
+      // Test hook: the copy "succeeds" but the clipboard still holds the
+      // PREVIOUS payload (LyX's copy has not displaced the old owner yet) —
+      // a stale NON-EMPTY single-paragraph read, which must not be accepted.
+      if (hooks.staleCopyTimes && hooks.staleCopyTimes > 0) {
+        hooks.staleCopyTimes -= 1;
         return true;
       }
       const para = doc.paragraphs[selection.p];
@@ -334,6 +341,7 @@ const rawClipboard: RawClipboard = {
   },
   async clear() {
     (globalThis as { __clipDoc?: string }).__clipDoc = '';
+    (globalThis as { __clipText?: string }).__clipText = '';
   },
 };
 
@@ -348,7 +356,7 @@ interface Harness {
 
 async function startHarness(
   replies: string[],
-  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number } = {},
+  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number } = {},
   agentOverride?: AgentRunner,
   extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }> } = {},
 ): Promise<Harness> {
@@ -745,6 +753,47 @@ describe('multi-action runs over the message stream', () => {
     expect(harness.doc.paragraphs[1].text).not.toBe('first body rewritten');
     expect(frames.at(-1)).toEqual({ done: true });
   });
+
+  it('clears the clipboard before the verification copy so a persistent stale payload reports contention, not a mis-landing (live-found 2026-12 Linux)', async () => {
+    // Every copy read returns a stale SINGLE-block payload that matches no
+    // outline row (passes the whole-doc check). Without a clear-before-copy,
+    // the verifier would report 'landed on <stale text>'; with it, the read
+    // is empty after the clear, so the run fails with the honest
+    // clipboard-contention error and pastes nothing.
+    const paragraphs = [
+      { layout: 'Title', text: 'slides' },
+      { layout: 'Standard', text: 'first body' },
+      { layout: 'Standard', text: 'second body' },
+    ];
+    const harness = await startHarness(
+      [
+        'Rewriting the first body.\n```lyx\n\\begin_layout Standard\nfirst body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Done.\n[ACTION: none]',
+      ],
+      { staleCopyTimes: 99 },
+      undefined,
+      { paragraphs },
+    );
+    // Seed the clipboard with a stale single-block payload (matches no outline row).
+    (globalThis as { __clipDoc?: string }).__clipDoc = fakeDocText([{ layout: 'Standard', text: 'STALE-ORPHAN' }]);
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite the first body' }),
+    });
+    const frames = await readSse(res);
+
+    const err = frames.find((f) => typeof f.error === 'string')?.error ?? '';
+    expect(err).toContain('could not be verified');
+    expect(err).not.toContain('landed on');
+    expect(harness.doc.paragraphs[1].text).not.toBe('first body rewritten');
+    expect(frames.at(-1)).toEqual({ done: true });
+  }, 20_000);
 
   it('recovers a systematic outline-vs-walk offset via delta correction (beamer, live-found 2026-12)', async () => {
     // WALKONLY rows exist in the live paragraph walk but are not in the saved
