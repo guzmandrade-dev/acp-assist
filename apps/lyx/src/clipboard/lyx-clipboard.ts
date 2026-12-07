@@ -21,6 +21,12 @@ export interface RawClipboard {
   write(formats: Record<string, string | Buffer>): Promise<void>;
   /** Replace the whole clipboard with empty content (all formats). */
   clear(): Promise<void>;
+  /**
+   * Optional: write formats via the ALTERNATE clipboard transport (Linux:
+   * wl-copy vs xclip). Returns false when the adapter has no alternate
+   * transport. Used to retry a paste that landed empty.
+   */
+  writeAlternate?(formats: Record<string, string | Buffer>): Promise<boolean>;
   /** Plain-text flavor of the clipboard. */
   readText(): Promise<string>;
   /**
@@ -89,6 +95,19 @@ export class LyxClipboard {
    * live-verified failure). Retries once; returns false if the payload
    * still cannot be read back — the caller must NOT paste then.
    */
+  /**
+   * Write via the alternate transport only (see RawClipboard.writeAlternate).
+   * Returns false when the adapter has none (non-Linux or single-tool Linux).
+   */
+  async writeLyxDocumentAlternate(doc: string, plainText?: string): Promise<boolean> {
+    if (!this.clipboard.writeAlternate) return false;
+    const formats: Record<string, string | Buffer> = {
+      [LYX_CLIPBOARD_FORMAT]: Buffer.from(doc, 'utf8'),
+    };
+    if (plainText !== undefined) formats['text/plain'] = plainText;
+    return this.clipboard.writeAlternate(formats);
+  }
+
   async writeLyxDocumentVerified(doc: string, plainText?: string): Promise<boolean> {
     for (let attempt = 0; attempt < 2; attempt++) {
       await this.writeLyxDocument(doc, plainText);

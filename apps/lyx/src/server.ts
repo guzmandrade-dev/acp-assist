@@ -839,6 +839,42 @@ function createLyxBackend(
    * which would defeat markup-exact comparison). Returns null when
    * verified, an error message when not (the caller then sends `undo`).
    */
+  /**
+   * Post-paste verification for PIPE mode: save the buffer and re-parse the
+   * file; the pasted top-level blocks must appear as a contiguous run.
+   * Live-found 2026-12 (KDE Wayland): LyX accepts `paste` but a wl-copy
+   * selection offering only application/x-lyx is not delivered, so the paste
+   * lands EMPTY and leaves a shell paragraph — this check catches that.
+   * Returns null when verified, an error message when not.
+   */
+  async function verifyPasteLandedInFile(
+    session: CompanionSession<LyxState>,
+    outcome: ActionOutcome,
+    header: string,
+  ): Promise<string | null> {
+    let pasteCtx: DocumentContext;
+    try {
+      pasteCtx = buildDocumentContext(assemblePasteDocument(header, outcome.body ?? ''));
+    } catch {
+      return 'Paste verification failed: could not parse the paste payload.';
+    }
+    const want = pasteCtx.outline
+      .map((o) => normalizeForCompare(o.preview ?? ""))
+      .filter((t) => t.length > 0);
+    if (want.length === 0) return 'Paste verification failed: empty payload.';
+    await saveDocument(session);
+    const snap = await readDocumentSnapshot(session);
+    const disk = snap.ctx.outline.map((o) => normalizeForCompare(o.preview ?? ""));
+    for (let i = 0; i + want.length <= disk.length; i++) {
+      if (want.every((w, j) => isLikelyMatch(w, disk[i + j] ?? ""))) return null;
+    }
+    logError(
+      `[lyx] paste verify (file) action=${outcome.action}: pasted blocks not found`,
+      new Error(`want=${want.map((w) => w.slice(0, 60)).join(' | ')}`),
+    );
+    return 'Paste verification failed: the pasted content is not in the document.';
+  }
+
   async function verifyPasteInBuffer(
     session: CompanionSession<LyxState>,
     outcome: ActionOutcome,
@@ -851,7 +887,7 @@ function createLyxBackend(
       return 'Paste verification failed: could not parse the paste payload.';
     }
     const wantBlocks = pasteCtx.outline
-      .map((o) => normalizeForCompare(o.preview))
+      .map((o) => normalizeForCompare(o.preview ?? ""))
       .filter((t) => t.length > 0);
     if (wantBlocks.length === 0) return 'Paste verification failed: empty payload.';
     // Re-position to the paragraph the paste SHOULD have landed in. After a
@@ -1423,6 +1459,31 @@ function createLyxBackend(
         if (verr) {
           await session.state.lyx.undo();
           return fail(verr);
+        }
+      } else {
+        // Pipe mode: verify the paste actually LANDED (live-found 2026-12
+        // KDE Wayland: LyX accepts the paste but the wl-copy x-lyx selection
+        // is not delivered — empty shells). On failure: undo, retry once via
+        // the alternate clipboard transport when the adapter has one, and if
+        // it still fails, report with the known remedies instead of leaving
+        // an empty shell behind.
+        let verr = await verifyPasteLandedInFile(session, outcome, header);
+        if (verr) {
+          await session.state.lyx.undo();
+          if (await session.state.clipboard.writeLyxDocumentAlternate(doc, outcome.body)) {
+            await session.state.lyx.paste();
+            verr = await verifyPasteLandedInFile(session, outcome, header);
+            if (verr) await session.state.lyx.undo();
+          }
+        }
+        if (verr) {
+          return fail(
+            verr +
+              ' The paste channel delivered nothing to LyX (nothing was left in the document). ' +
+              'On KDE Wayland this happens when the clipboard manager strips the custom MIME type: ' +
+              'disable klipper clipboard sync (System Settings > Clipboard) or run LyX under X11 ' +
+              'with xclip installed.',
+          );
         }
       }
       return {

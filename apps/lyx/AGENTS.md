@@ -432,6 +432,22 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   second LyX instance needs its own `\serverpipe` (set in its userdir
   `preferences`) because `~/.lyx/lyxpipe` is already owned by the first
   instance; and LyX single-instance handoff can be avoided with `lyx -n`.
+- **Empty pastes on KDE Wayland, root cause + guard (live-investigated
+  2026-12-07, beamer file):** two compounding causes — (1) LyX 2.5.3 does
+  not pick up a wl-copy selection offering ONLY `application/x-lyx` (paste
+  replies success, buffer unchanged — reproduced in an isolated lab LyX),
+  and (2) klipper re-owns text-bearing selections and strips custom MIME
+  types (`application/x-kde-onlyReplaceEmpty`). Remedies: disable klipper
+  clipboard sync (System Settings → Clipboard) with a Wayland-native LyX,
+  or run X11 LyX + xclip. Guard regardless of remedy: pipe mode now verifies
+  every paste AFTER it lands — save, re-parse the file, and require the
+  pasted blocks to appear as a contiguous run (`verifyPasteLandedInFile` in
+  server.ts). On failure it undoes, optionally retries once through an
+  alternate clipboard transport (`RawClipboard.writeAlternate`, served by
+  the other of wl-copy/xclip when installed), and otherwise fails the edit
+  with an honest "Paste verification failed …" message instead of leaving
+  empty frames. So on Wayland-without-xclip the retry leg never fires, but
+  a silently lost paste can no longer masquerade as success.
 
 ## Pitfalls found while wiring the app (2026-10-03)
 

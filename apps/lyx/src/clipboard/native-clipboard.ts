@@ -359,6 +359,16 @@ function pickLinuxTool(): 'wl-copy' | 'xclip' {
 
 function linuxClipboard(): RawClipboard {
   const tool = pickLinuxTool();
+  if (tool === 'wl-copy' && !toolAvailable('xclip')) {
+    // KDE's klipper re-owns Wayland selections that carry text and strips
+    // unknown MIME types (live-observed 2026-12), and LyX 2.5.3 does not pick
+    // up a wl-copy selection offering ONLY application/x-lyx — pastes can
+    // land empty. No alternate transport installed: say so once.
+    console.warn(
+      '[clipboard] Wayland-only clipboard (wl-copy, no xclip): if pastes land empty in LyX, ' +
+        'disable klipper clipboard sync (System Settings > Clipboard) or install xclip and run LyX via X11.',
+    );
+  }
   // Write to BOTH clipboard transports when both tools exist: a Qt app on a
   // mixed Wayland/X11 session may read either the Wayland or the XWayland
   // selection, and wl-copy/xclip each own only their own. Live-observed
@@ -459,6 +469,18 @@ function linuxClipboard(): RawClipboard {
       // whatever is piped in, so empty stdin empties the clipboard.
       if (tool === 'wl-copy') await runChecked(['--clear']);
       else await runChecked(['-selection', 'clipboard'], '');
+    },
+    async writeAlternate(formats) {
+      // Retry path for an empty paste: write via the OTHER transport only.
+      if (!otherTool) return false;
+      const lyx = formats[LYX_FORMAT];
+      if (typeof lyx === 'string' || !lyx) return false;
+      const args =
+        otherTool === 'wl-copy'
+          ? ['--type', LYX_FORMAT]
+          : ['-selection', 'clipboard', '-t', LYX_FORMAT];
+      await runCheckedWith(otherTool, args, lyx.toString('utf8'));
+      return true;
     },
   };
 }

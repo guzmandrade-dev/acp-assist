@@ -579,6 +579,38 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   });
 
+  it('pipe mode: a lost paste is detected from the file, undone, and reported (no alternate transport)', async () => {
+    // KDE Wayland regression: wl-copy selection with only application/x-lyx
+    // is not accepted by LyX, so the paste replies success but lands nothing.
+    // Pipe mode must save, re-parse, find no pasted blocks, undo, and report
+    // honestly instead of leaving an empty frame. With no alternate clipboard
+    // tool the retry leg is skipped.
+    const harness = await startHarness(
+      [
+        'Rewriting p2.\n```lyx\n\\\\begin_layout Standard\nsecond body rewritten\n\\\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Should not be reached.\n[ACTION: none]',
+      ],
+      { noPaste: true },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+
+    expect(frames.some((f) => typeof f.error === 'string' && f.error.includes('Paste verification failed'))).toBe(true);
+    expect(harness.lyx.client.calls.undo).toBe(1);
+    expect(harness.doc.paragraphs[1].text).toBe('first body');
+    expect(frames.some((f) => typeof f.applied === 'string')).toBe(false);
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
   it('write-only mode: a Formula mangled by the paste (doubled backslashes) is detected and undone', async () => {
     // The agent emitted a formula with doubled backslashes; the fake LyX
     // eats them on paste (as real LyX does). The post-paste buffer verify
