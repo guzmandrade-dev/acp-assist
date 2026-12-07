@@ -465,6 +465,22 @@ describe('agent action parsing', () => {
     );
     expect(fenced.action).toBe('rewrite-at');
     expect(fenced.target).toBe(1);
+
+    // Live-observed 2026-12 (vibe-acp, beamer doc): the tag sits on the line
+    // directly BEFORE the trailing payload fence — neither the last line nor
+    // inside the fence — and the edit silently degraded to chat-only.
+    const beforeFence = parseAction(
+      'Agrego la sección antes del apéndice:\n[ACTION: insert-before p373]\n```lyx\n\\begin_layout Section*\nLLMs\n\\end_layout\n```',
+    );
+    expect(beforeFence.action).toBe('insert-before');
+    expect(beforeFence.target).toBe(373);
+    expect(beforeFence.body).toContain('\\begin_layout Section*');
+    // A quoted example before the fence must still lose to a real tag inside it.
+    const quotedBefore = parseAction(
+      'Example: [ACTION: delete-at p2]\n```lyx\n\\begin_layout Standard\nX\n[ACTION: rewrite-at p1]\n```',
+    );
+    expect(quotedBefore.action).toBe('rewrite-at');
+    expect(quotedBefore.target).toBe(1);
   });
 
   it('parses the action tag and lyx block from a reply', async () => {

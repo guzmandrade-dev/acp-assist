@@ -380,6 +380,16 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   PATH. Readers (wl-paste/xclip -o) still wait for `close` so no output is
   lost. The opt-in live round-trip test (`LYX_LIVE_CLIPBOARD=1`) now also
   runs on Linux.
+- **Action tag before the trailing fence degraded to chat-only (live-found
+  2026-12, rpm v1.20.4, beamer doc):** vibe-acp emits
+  "prose\n[ACTION: insert-before p373]\n```lyx\n…\n```" — the tag is neither
+  the reply's last line nor inside the fence, so parseAction returned none and
+  the announced edit never happened. `createParseActionTag` (core
+  `action-tags.ts`) gained a third layer, `lastLineBeforeTrailingFence`: the
+  last non-empty line directly above the final fenced block. Layer order stays
+  last-line → inside-fence → before-fence, so a quoted example before the
+  fence still loses to a real tag inside it. Tests in
+  `apps/lyx/test/server.test.ts` ("agent action parsing").
 - **Stale whole-document clipboard read misreported as a mis-landing
   (live-found 2026-12 Linux, Diapositivas Candidatura):** the verification
   `copy` read back a leftover whole-document paste payload (clipboard
