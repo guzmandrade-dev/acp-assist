@@ -122,7 +122,7 @@ class FailingAgent implements AgentRunner {
  */
 function fakeLyx(
   doc: FakeDoc,
-  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean } = {},
+  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean } = {},
 ) {
   let cursor = 0;
   let selection: { p: number; start: number; end: number } | null = null;
@@ -267,6 +267,10 @@ function fakeLyx(
       client.calls.paste += 1;
       // Test hook: mid-choreography seam (the paste LFUN is in flight).
       if (hooks.onPaste) await hooks.onPaste();
+      // Test hook: simulate LyX rejecting the paste outright ("Command
+      // disabled" — LyX sees an empty/unusable clipboard; live-found
+      // 2026-12-07 on KDE when the x-lyx MIME is not visible to LyX).
+      if (hooks.rejectPaste) throw new Error('Command disabled');
       // Test hook: simulate a lost paste (nothing lands in the document).
       if (hooks.noPaste) return;
       // LyX reads the x-lyx payload through the OS clipboard (the raw stub
@@ -363,7 +367,7 @@ interface Harness {
 
 async function startHarness(
   replies: string[],
-  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean } = {},
+  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean } = {},
   agentOverride?: AgentRunner,
   extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }> } = {},
 ): Promise<Harness> {
@@ -617,6 +621,35 @@ describe('multi-action runs over the message stream', () => {
     expect(harness.lyx.client.calls.undo).toBe(1);
     expect(harness.lyx.client.calls.reload).toBe(1);
     expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
+  it('pipe mode: a rejected paste (Command disabled) falls back to direct file write + reload', async () => {
+    // Live-found 2026-12-07 on KDE: LyX rejects the paste LFUN itself because
+    // the wl-copy x-lyx selection is not visible to it. The rejection must
+    // route into the same recovery chain as a lost paste, not abort the run.
+    const harness = await startHarness(
+      [
+        'Rewriting p2.\n```lyx\n\\\\begin_layout Standard\nsecond body rewritten\n\\\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Done.\n[ACTION: none]',
+      ],
+      { rejectPaste: true },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+
+    expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
+    expect(harness.lyx.client.calls.reload).toBe(1);
     expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
     expect(frames.at(-1)).toEqual({ done: true });
   });

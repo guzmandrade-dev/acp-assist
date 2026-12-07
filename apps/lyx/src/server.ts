@@ -1536,7 +1536,16 @@ function createLyxBackend(
             'nothing was pasted. Please try again.',
         );
       }
-      await session.state.lyx.paste(); // replaces the active selection if any
+      // Live-found 2026-12-07 (KDE, clipboard MIME not visible to LyX): the
+      // paste command itself can be REJECTED ("Command disabled" = LyX sees
+      // an empty/unusable clipboard). Treat a rejected paste exactly like a
+      // lost paste and route it into the same recovery chain below.
+      let pasteRejected: string | null = null;
+      try {
+        await session.state.lyx.paste(); // replaces the active selection if any
+      } catch (e) {
+        pasteRejected = e instanceof Error ? e.message : String(e);
+      }
       // Deaf pipe (write-only): the pre-paste copy-verify was skipped, so
       // verify in the BUFFER via clipboard now (the file save may lag/be
       // lost on a deaf pipe). On mismatch, undo and report.
@@ -1551,14 +1560,18 @@ function createLyxBackend(
         // KDE Wayland: LyX accepts the paste but the wl-copy x-lyx selection
         // is not delivered — empty shells). On failure: undo, retry once via
         // the alternate clipboard transport when the adapter has one, and if
-        // it still fails, report with the known remedies instead of leaving
-        // an empty shell behind.
-        let verr = await verifyPasteLandedInFile(session, outcome, header);
+        // it still fails, fall back to a direct file write.
+        let verr =
+          pasteRejected ?? (await verifyPasteLandedInFile(session, outcome, header));
         if (verr) {
           await session.state.lyx.undo();
           if (await session.state.clipboard.writeLyxDocumentAlternate(doc, outcome.body)) {
-            await session.state.lyx.paste();
-            verr = await verifyPasteLandedInFile(session, outcome, header);
+            try {
+              await session.state.lyx.paste();
+              verr = await verifyPasteLandedInFile(session, outcome, header);
+            } catch (e) {
+              verr = e instanceof Error ? e.message : String(e);
+            }
             if (verr) await session.state.lyx.undo();
           }
         }

@@ -454,7 +454,12 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   honest "Paste verification failed …" instead of leaving empty frames.
   The fallback supports only paragraph-targeted actions (rewrite-at /
   insert-after / insert-before / insert-top); selection-based rewrite /
-  insert still need a working clipboard.
+  insert still need a working clipboard. Related: the paste LFUN itself can
+  be REJECTED with "Command disabled" (LyX sees an empty/unusable clipboard
+  — live-found 2026-12-07 on KDE after the x-lyx MIME became invisible to
+  LyX); a rejected paste is routed into the same undo → alternate-retry →
+  direct-file-write chain as a silently lost paste, not treated as a hard
+  failure.
 
 ## Pitfalls found while wiring the app (2026-10-03)
 
