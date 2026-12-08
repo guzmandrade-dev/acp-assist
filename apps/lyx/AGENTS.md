@@ -474,6 +474,25 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   saved document?" modal LyX shows after the file write is expected — the
   buffer-external-modification-clear + buffer-reload pair handles it.
 
+## File-first write path (2026-12-08 redesign)
+
+The LyX pipe has NO structured-insert LFUN (only clipboard `paste` and
+plain-text `self-insert`), so the clipboard was the only way to write —
+and it fails per-environment (Windows deaf pipe, KDE/klipper MIME
+stripping, LyX 2.5.3 ignoring wl-copy x-lyx-only selections). Since
+2026-12-08, pipe mode applies paragraph-targeted actions (rewrite-at /
+insert-after / insert-before / insert-top) FILE-FIRST: `buffer-write` to
+flush LyX's buffer, splice the file via `topLevelBlockRanges`,
+`buffer-external-modification-clear` + `buffer-reload`, verify from the
+re-read file. No clipboard, no cursor walk — identical on every OS, and
+the same shape as the LO/OnlyOffice UNO paths. The clipboard choreography
+remains only as a fallback when the file write fails (the original file
+content is RESTORED on failure so buffer and disk stay consistent) and
+for selection-based rewrite/insert, which have no [pN] to splice at.
+Write-only (deaf-pipe) mode keeps the clipboard path. Caveat to verify
+live: LyX's own undo stack may not survive `buffer-reload` — if so,
+app-level undo should snapshot the raw file before each write.
+
 ## Pitfalls found while wiring the app (2026-10-03)
 
 - **"Command disabled" is usually a no-op, not a failure** (per LyX). `undo`

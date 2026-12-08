@@ -25,7 +25,7 @@ import {
 } from '../src/server.js';
 import type { LyxServerClient } from '../src/lyxserver/client.js';
 import type { RawClipboard } from '../src/clipboard/lyx-clipboard.js';
-import { extractBodyLayouts, findMarkupProblems, normalizeMarkupBlock, splitTopLevelParagraphs } from '../src/lyx/context.js';
+import { buildDocumentContext, extractBodyLayouts, findMarkupProblems, normalizeMarkupBlock, splitTopLevelParagraphs } from '../src/lyx/context.js';
 import { parse } from '../src/lyx/parser.js';
 import { fileURLToPath } from 'node:url';
 import { PANEL_CONFIG } from '../src/panel-config.js';
@@ -125,6 +125,7 @@ function fakeLyx(
   hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean; rawDoc?: string } = {},
 ) {
   let cursor = 0;
+  let reloaded = false;
   let selection: { p: number; start: number; end: number } | null = null;
   let fileOverride: string | null = null;
   const clip = { text: '' };
@@ -155,7 +156,10 @@ function fakeLyx(
       client.calls.save += 1;
       // Test hook: simulate the blind buffer-write landing late on disk.
       if (hooks.saveDelayMs) await new Promise((r) => setTimeout(r, hooks.saveDelayMs));
-      await fs.writeFile(doc.file, hooks.rawDoc ?? fakeDocText(doc.paragraphs), 'utf8');
+      // After a reload the fake buffer mirrors the file (the fake's paragraphs
+      // are preview-only and would drop insets), so save preserves disk content.
+      const content = reloaded ? await fs.readFile(doc.file, 'utf8') : hooks.rawDoc ?? fakeDocText(doc.paragraphs);
+      await fs.writeFile(doc.file, content, 'utf8');
     },
     async copySelection() {
       client.calls.copy += 1;
@@ -323,6 +327,11 @@ function fakeLyx(
       client.calls.reload += 1;
       // Test hook: simulate LyX refusing the reload (modal busy / deaf pipe).
       if (hooks.failReload) throw new Error('buffer-reload rejected');
+      // Model the reload: the buffer (and thus the fake document) now
+      // reflects the file on disk, which is what the file-first path wrote.
+      const raw = await fs.readFile(doc.file, 'utf8');
+      reloaded = true;
+      doc.paragraphs = buildDocumentContext(raw).outline.map((o) => ({ layout: o.layout, text: o.preview }));
       return true;
     },
   };
@@ -591,17 +600,16 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   });
 
-  it('pipe mode: a lost paste falls back to a direct file write + reload (KDE Wayland, no xclip)', async () => {
-    // KDE Wayland regression: wl-copy selection with only application/x-lyx
-    // is not accepted by LyX, so the paste replies success but lands nothing.
-    // With no alternate clipboard transport, the edit must be applied by
-    // rewriting the document file and having LyX reload — verified from disk.
+  it('pipe mode: targeted edits are file-first — no clipboard, no cursor walk (2026-12-08 redesign)', async () => {
+    // File-first: rewrite-at goes straight to splice + buffer-reload, verified
+    // from disk. The clipboard paste path is not used at all (paste/undo/copy
+    // counters stay 0), which is what makes it identical on every OS.
     const harness = await startHarness(
       [
-        'Rewriting p2.\n```lyx\n\\\\begin_layout Standard\nsecond body rewritten\n\\\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Rewriting p2.\n```lyx\n\\begin_layout Standard\nsecond body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
         'Done.\n[ACTION: none]',
       ],
-      { noPaste: true },
+      {},
     );
     cleanups.push(async () => {
       await new Promise<void>((resolve) => harness.server.close(() => resolve()));
@@ -615,13 +623,13 @@ describe('multi-action runs over the message stream', () => {
     });
     const frames = await readSse(res);
 
-    // The lost paste was undone, then the edit landed via the file fallback
-    // (file rewritten on disk + buffer-reload issued; in real LyX the reload
-    // makes the buffer match the file, so the later after-run save is a
-    // no-op — the fake rewrites from its in-memory paragraphs instead):
-    expect(harness.lyx.client.calls.undo).toBe(1);
     expect(harness.lyx.client.calls.reload).toBe(1);
+    expect(harness.lyx.client.calls.paste).toBe(0);
+    expect(harness.lyx.client.calls.undo).toBe(0);
+    expect(harness.lyx.client.calls.copy).toBe(0);
     expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
+    // The fake's reload rebuilt the buffer from the spliced file:
+    expect(harness.doc.paragraphs[1]!.text).toBe('second body rewritten');
     expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
     expect(frames.at(-1)).toEqual({ done: true });
   });
@@ -802,7 +810,7 @@ describe('multi-action runs over the message stream', () => {
         'Rewriting the first body.\n```lyx\n\\begin_layout Standard\nfirst body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
         'Done.\n[ACTION: none]',
       ],
-      { failGoto: true },
+      { failGoto: true, failReload: true },
     );
     cleanups.push(async () => {
       await new Promise<void>((resolve) => harness.server.close(() => resolve()));
@@ -843,7 +851,7 @@ describe('multi-action runs over the message stream', () => {
         'Done.\n[ACTION: none]',
 
       ],
-      { misalignGoto: 2 },
+      { misalignGoto: 2, failReload: true },
       undefined,
       { paragraphs },
     );
@@ -990,7 +998,7 @@ describe('multi-action runs over the message stream', () => {
         'Rewriting p10.\n```lyx\n\\begin_layout Standard\nbody 9 rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p10]',
         'Done.\n[ACTION: none]',
       ],
-      { failGoto: true },
+      { failGoto: true, failReload: true },
       undefined,
       { paragraphs },
     );
@@ -1026,7 +1034,7 @@ describe('multi-action runs over the message stream', () => {
       'Deleting the first body.\n[ACTION: delete-at p2]',
       'Rewriting p2 (now the old second body).\n```lyx\n\\begin_layout Standard\nsecond body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
       'Done.\n[ACTION: none]',
-    ]);
+    ], { failReload: true });
     cleanups.push(async () => {
       await new Promise<void>((resolve) => harness.server.close(() => resolve()));
       await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
@@ -1075,7 +1083,7 @@ describe('multi-action runs over the message stream', () => {
     // edit lands.
     const harness = await startHarness(
       ['Rewriting p2.\n```lyx\n\\begin_layout Standard\nsecond body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',],
-      { emptyCopyTimes: 1 },
+      { emptyCopyTimes: 1, failReload: true },
     );
     cleanups.push(async () => {
       await new Promise<void>((resolve) => harness.server.close(() => resolve()));
@@ -1180,7 +1188,7 @@ describe('multi-action runs over the message stream', () => {
         'First edit.\n```lyx\n\\begin_layout Title\nReal title\n\\end_layout\n```\n[ACTION: rewrite-at p1]',
         'This should not be reached.\n```lyx\n\\begin_layout Standard\ny\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
       ],
-      { onPaste: () => cancelMidPaste() },
+      { onPaste: () => cancelMidPaste(), failReload: true },
     );
     cancelMidPaste = async () => {
       await fetch(`${harness.base}/api/session/${harness.sessionId}/cancel`, { method: 'POST', headers: { authorization: 'Bearer ' + API_TOKEN } });

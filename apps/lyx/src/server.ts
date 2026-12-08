@@ -981,23 +981,38 @@ function createLyxBackend(
     if (mode === 'replace') lines.splice(range.start, range.end - range.start + 1, ...bodyLines);
     else if (mode === 'after') lines.splice(range.end + 1, 0, ...bodyLines);
     else lines.splice(range.start, 0, ...bodyLines);
-    await fs.writeFile(filePath, lines.join('\n'), 'utf8');
-    session.state.docSnapshot = null;
-    await session.state.lyx.clearExternalModification();
-    await session.state.lyx.reloadFromDisk();
-    // Verify from the file on disk (the reload reply is not trustworthy).
-    const check = await readDocumentSnapshot(session);
+    // From here on the file is modified: if anything fails, restore the
+    // original content so the clipboard fallback path (and LyX's buffer)
+    // still see a consistent document.
+    const originalRaw = snap.raw;
+    try {
+      await fs.writeFile(filePath, lines.join('\n'), 'utf8');
+      session.state.docSnapshot = null;
+      await session.state.lyx.clearExternalModification();
+      await session.state.lyx.reloadFromDisk();
+      // Verify from the file on disk (the reload reply is not trustworthy).
+      const check = await readDocumentSnapshot(session);
     const wantCtx = buildDocumentContext(assemblePasteDocument(header, outcome.body));
     const want = wantCtx.outline.map((o) => normalizeForCompare(o.preview ?? '')).filter((t) => t.length > 0);
     const disk = check.ctx.outline.map((o) => normalizeForCompare(o.preview ?? ''));
-    for (let i = 0; i + want.length <= disk.length; i++) {
-      if (want.every((w, j) => isLikelyMatch(w, disk[i + j] ?? ''))) return null;
+      for (let i = 0; i + want.length <= disk.length; i++) {
+        if (want.every((w, j) => isLikelyMatch(w, disk[i + j] ?? ''))) return null;
+      }
+      logError(
+        `[lyx] direct-write fallback action=${outcome.action}: edited blocks not found after file rewrite`,
+        new Error(`want=${want.map((w) => w.slice(0, 60)).join(' | ')}`),
+      );
+      throw new Error('the direct file rewrite did not produce the expected paragraphs');
+    } catch (e) {
+      // Restore the pre-splice file so buffer and disk stay consistent.
+      try {
+        await fs.writeFile(filePath, originalRaw, 'utf8');
+        session.state.docSnapshot = null;
+      } catch {
+        /* best effort */
+      }
+      throw e;
     }
-    logError(
-      `[lyx] direct-write fallback action=${outcome.action}: edited blocks not found after file rewrite`,
-      new Error(`want=${want.map((w) => w.slice(0, 60)).join(' | ')}`),
-    );
-    return 'Paste verification failed: the direct file rewrite did not produce the expected paragraphs.';
   }
 
   async function verifyPasteInBuffer(
@@ -1514,10 +1529,38 @@ function createLyxBackend(
         };
       }
 
-      // A write action: position the cursor, then paste.
+      // A write action. FILE-FIRST (2026-12-08 redesign): paragraph-targeted
+      // edits are applied by splicing the document file and reloading — no
+      // clipboard involved, identical on Linux/Windows/macOS. The clipboard
+      // paste choreography below remains only as a fallback (and for the
+      // selection-based rewrite/insert, which have no [pN] to splice at).
       if (!outcome.body) {
         return fail(`Agent chose [ACTION: ${outcome.action}] but returned no \`\`\`lyx block.`);
       }
+      const targetedWrite =
+        session.state.lyx.mode === 'pipe' &&
+        (outcome.action === 'rewrite-at' ||
+          outcome.action === 'insert-after' ||
+          outcome.action === 'insert-before' ||
+          outcome.action === 'insert-top');
+      if (targetedWrite) {
+        await saveDocument(session); // flush LyX's buffer so the splice is not clobbered
+        const ffHeader = (await currentHeader(session)) ?? FALLBACK_HEADER;
+        const ffErr = await applyViaFileWrite(session, outcome, ffHeader);
+        if (!ffErr) {
+          return {
+            ok: true,
+            description: describeAction(outcome),
+            target: outcome.target,
+            target2: outcome.target2,
+          };
+        }
+        logError(
+          `[lyx] file-first apply failed for ${outcome.action} p${outcome.target}, falling back to clipboard paste`,
+          new Error(ffErr),
+        );
+      }
+      // Clipboard path: position the cursor, then paste.
       let positionError: string | null = null;
       let target = outcome.target;
       // Deaf pipe: skip the (slow, contended) pre-paste clipboard verify for
