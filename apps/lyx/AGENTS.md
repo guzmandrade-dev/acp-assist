@@ -504,7 +504,15 @@ top after every file-first edit). Dead pipe: if LyX crashes mid-run the
 .in write fails with EPIPE — send() now re-opens the pipe once (in case it
 was re-created) and otherwise throws a clean LyxPipeError "LyX connection
 lost … restart LyX", instead of leaking a raw EPIPE (live-found
-2026-12-08).
+2026-12-08). LyX crash root cause (live-found 2026-12-08, "edited
+elsewhere" banner was up when it died): the file-first path wrote the file
+externally and immediately dispatched buffer-external-modification-clear
++ buffer-reload while LyX's file-watcher modal was open — a modal blocks
+the LFUN queue, and reload-into-modal crashed LyX 2.5.3. Guards now: the
+save is awaited until its mtime lands on disk BEFORE splicing, a 400ms
+settle lets the watcher auto-reload silently on a clean buffer, and
+reloadPreservingCursor THROWS when buffer-reload was not executed (no more
+disk-only verification of an edit LyX never saw).
 
 ## Pitfalls found while wiring the app (2026-10-03)
 

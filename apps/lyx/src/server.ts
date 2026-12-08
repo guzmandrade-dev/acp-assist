@@ -57,6 +57,7 @@ import {
   listKnownDocuments as coreListKnownDocuments,
   loadHistory,
   pollUntil,
+  sleep,
   type AppliedResult,
   type CompanionBackend,
   type CompanionSession,
@@ -925,7 +926,14 @@ function createLyxBackend(
   async function reloadPreservingCursor(session: CompanionSession<LyxState>): Promise<void> {
     const cursor = await session.state.lyx.getCursorPit();
     await session.state.lyx.clearExternalModification();
-    await session.state.lyx.reloadFromDisk();
+    // A modal dialog blocks the LFUN queue (AGENTS.md "Modal dialogs"): if
+    // LyX did not execute the reload, dispatching more LFUNs into the modal
+    // (live-found 2026-12-08: LyX crashed with the "edited elsewhere" banner
+    // up) — fail loudly instead of verifying from disk only.
+    const reloaded = await session.state.lyx.reloadFromDisk();
+    if (!reloaded) {
+      throw new Error('LyX did not execute buffer-reload (a modal dialog is probably open)');
+    }
     if (cursor) {
       try {
         await session.state.lyx.paragraphGoto(cursor[0], cursor[1]);
@@ -1014,6 +1022,9 @@ function createLyxBackend(
     try {
       await fs.writeFile(filePath, lines.join('\n'), 'utf8');
       session.state.docSnapshot = null;
+      // Give LyX's file watcher a beat to notice the change on a CLEAN
+      // buffer (silent auto-reload, no modal) before we dispatch clear+reload.
+      await sleep(400);
       await reloadPreservingCursor(session);
       // Verify from the file on disk (the reload reply is not trustworthy).
       const check = await readDocumentSnapshot(session);
@@ -1385,10 +1396,17 @@ function createLyxBackend(
           continue;
         }
         stack.pop();
-        await fs.writeFile(docPath, top.raw, 'utf8');
-        session.state.docSnapshot = null;
-        await reloadPreservingCursor(session);
-        return { ok: true };
+        try {
+          await fs.writeFile(docPath, top.raw, 'utf8');
+          session.state.docSnapshot = null;
+          await reloadPreservingCursor(session);
+          return { ok: true };
+        } catch {
+          // Reload blocked (modal) — still restore the file content; the
+          // user can dismiss the dialog and LyX will pick it up.
+          await fs.writeFile(docPath, top.raw, 'utf8');
+          return { ok: true };
+        }
       }
       await session.state.lyx.undo();
       return { ok: true };
@@ -1592,7 +1610,23 @@ function createLyxBackend(
           outcome.action === 'insert-before' ||
           outcome.action === 'insert-top');
       if (targetedWrite) {
-        await saveDocument(session); // flush LyX's buffer so the splice is not clobbered
+        // Flush LyX's buffer, then WAIT until the save actually landed on
+        // disk — otherwise the splice races buffer-write and LyX's file
+        // watcher raises the "edited elsewhere" modal on a dirty buffer,
+        // and dispatching reload into that modal crashed LyX (2026-12-08).
+        const prevMtime = session.state.documentPath
+          ? await fs.stat(session.state.documentPath).then((st) => st.mtimeMs).catch(() => 0)
+          : 0;
+        await saveDocument(session);
+        if (session.state.documentPath && prevMtime > 0) {
+          await pollUntil(
+            async () => {
+              const m = await fs.stat(session.state.documentPath!).then((st) => st.mtimeMs).catch(() => 0);
+              return m !== prevMtime;
+            },
+            { timeoutMs: 5_000, intervalMs: 100 },
+          ).catch(() => undefined);
+        }
         const ffHeader = (await currentHeader(session)) ?? FALLBACK_HEADER;
         const ffErr = await applyViaFileWrite(session, outcome, ffHeader);
         if (!ffErr) {
