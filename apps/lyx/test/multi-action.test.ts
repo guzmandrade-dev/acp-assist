@@ -9,7 +9,12 @@
  * cover: two edits then completion, completion without an edit, and an
  * action error halting the run.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+
+// The file-first path adds a save-mtime poll + a 400ms watcher settle per
+// edit; under parallel load on the Windows CI runner the default 5s is too
+// tight (timeouts seen on windows-latest 2026-12-08).
+vi.setConfig({ testTimeout: 30_000 });
 import type { Server } from 'node:http';
 import fs from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
