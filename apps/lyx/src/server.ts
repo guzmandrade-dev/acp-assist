@@ -141,6 +141,8 @@ export interface LyxState {
    * clear + reload) instead of relying on the `undo` LFUN. Capped at 50.
    */
   fileUndoStack?: { path: string; raw: string }[];
+  /** Cursor [pit, pos] captured at applyAction/undo start, restored after reloads. */
+  preActionCursor?: [number, number] | null;
   /**
    * Result of the last direct `paragraph-goto` jump probe for a document:
    * pit ids need not line up with the file outline when insets own
@@ -923,17 +925,18 @@ function createLyxBackend(
    * snaps LyX's view to the cursor (AGENTS.md "LyX view disturbance"), so
    * capture the cursor pit/pos first and restore it after the reload.
    */
-  async function reloadPreservingCursor(session: CompanionSession<LyxState>): Promise<void> {
-    const cursor = await session.state.lyx.getCursorPit();
+  async function reloadPreservingCursor(session: CompanionSession<LyxState>): Promise<boolean> {
+    // Prefer the cursor captured when the action STARTED (before any goto
+    // moved it), so the view returns to where the user was, not to the edit.
+    const cursor = session.state.preActionCursor ?? (await session.state.lyx.getCursorPit());
+    session.state.preActionCursor = null;
     await session.state.lyx.clearExternalModification();
-    // A modal dialog blocks the LFUN queue (AGENTS.md "Modal dialogs"): if
-    // LyX did not execute the reload, dispatching more LFUNs into the modal
-    // (live-found 2026-12-08: LyX crashed with the "edited elsewhere" banner
-    // up) — fail loudly instead of verifying from disk only.
+    // A modal/infobar blocks the LFUN queue (AGENTS.md "Modal dialogs"):
+    // if the reload was not executed, do NOT dispatch more LFUNs into the
+    // blocked queue (live-found 2026-12-08: LyX crashed with the "changed on
+    // disk" banner up) — report false and let the caller verify from disk.
     const reloaded = await session.state.lyx.reloadFromDisk();
-    if (!reloaded) {
-      throw new Error('LyX did not execute buffer-reload (a modal dialog is probably open)');
-    }
+    if (!reloaded) return false;
     if (cursor) {
       try {
         await session.state.lyx.paragraphGoto(cursor[0], cursor[1]);
@@ -941,6 +944,7 @@ function createLyxBackend(
         /* cursor restore is best-effort */
       }
     }
+    return true;
   }
 
   /**
@@ -1384,6 +1388,7 @@ function createLyxBackend(
     },
 
     async undo(session) {
+      session.state.preActionCursor = await session.state.lyx.getCursorPit().catch(() => null);
       const docPath = await refreshActiveDocument(session);
       // File-first edits may not be revertable via LyX's undo LFUN (the
       // buffer-reload can clear the undo stack): restore the pre-edit file
@@ -1396,17 +1401,10 @@ function createLyxBackend(
           continue;
         }
         stack.pop();
-        try {
-          await fs.writeFile(docPath, top.raw, 'utf8');
-          session.state.docSnapshot = null;
-          await reloadPreservingCursor(session);
-          return { ok: true };
-        } catch {
-          // Reload blocked (modal) — still restore the file content; the
-          // user can dismiss the dialog and LyX will pick it up.
-          await fs.writeFile(docPath, top.raw, 'utf8');
-          return { ok: true };
-        }
+        await fs.writeFile(docPath, top.raw, 'utf8');
+        session.state.docSnapshot = null;
+        await reloadPreservingCursor(session); // false = banner up; file is restored, LyX picks it up
+        return { ok: true };
       }
       await session.state.lyx.undo();
       return { ok: true };
@@ -1539,6 +1537,7 @@ function createLyxBackend(
     },
 
     async applyAction(session, outcome, stepData, step): Promise<AppliedResult> {
+      session.state.preActionCursor = await session.state.lyx.getCursorPit().catch(() => null);
       const selection = (stepData as LyxStepData).selection;
       const fail = (error: string): AppliedResult => ({ ok: false, error, description: '' });
 
@@ -1603,45 +1602,10 @@ function createLyxBackend(
       if (!outcome.body) {
         return fail(`Agent chose [ACTION: ${outcome.action}] but returned no \`\`\`lyx block.`);
       }
-      const targetedWrite =
-        session.state.lyx.mode === 'pipe' &&
-        (outcome.action === 'rewrite-at' ||
-          outcome.action === 'insert-after' ||
-          outcome.action === 'insert-before' ||
-          outcome.action === 'insert-top');
-      if (targetedWrite) {
-        // Flush LyX's buffer, then WAIT until the save actually landed on
-        // disk — otherwise the splice races buffer-write and LyX's file
-        // watcher raises the "edited elsewhere" modal on a dirty buffer,
-        // and dispatching reload into that modal crashed LyX (2026-12-08).
-        const prevMtime = session.state.documentPath
-          ? await fs.stat(session.state.documentPath).then((st) => st.mtimeMs).catch(() => 0)
-          : 0;
-        await saveDocument(session);
-        if (session.state.documentPath && prevMtime > 0) {
-          await pollUntil(
-            async () => {
-              const m = await fs.stat(session.state.documentPath!).then((st) => st.mtimeMs).catch(() => 0);
-              return m !== prevMtime;
-            },
-            { timeoutMs: 5_000, intervalMs: 100 },
-          ).catch(() => undefined);
-        }
-        const ffHeader = (await currentHeader(session)) ?? FALLBACK_HEADER;
-        const ffErr = await applyViaFileWrite(session, outcome, ffHeader);
-        if (!ffErr) {
-          return {
-            ok: true,
-            description: describeAction(outcome),
-            target: outcome.target,
-            target2: outcome.target2,
-          };
-        }
-        logError(
-          `[lyx] file-first apply failed for ${outcome.action} p${outcome.target}, falling back to clipboard paste`,
-          new Error(ffErr),
-        );
-      }
+      // Clipboard-first: position the cursor, then paste. (The direct
+      // file write is only the FALLBACK when the clipboard path fails —
+      // live-reported 2026-12-08: running file-first raised LyX's "changed
+      // on disk" banner and the blocked reload aborted otherwise-good runs.)
       // Clipboard path: position the cursor, then paste.
       let positionError: string | null = null;
       let target = outcome.target;

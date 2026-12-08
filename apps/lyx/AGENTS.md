@@ -474,7 +474,24 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   saved document?" modal LyX shows after the file write is expected — the
   buffer-external-modification-clear + buffer-reload pair handles it.
 
-## File-first write path (2026-12-08 redesign)
+## Write-path order: clipboard-first, file-write as fallback (2026-12-08)
+
+The 2026-12-08 redesign made file-first the PRIMARY path; reverted the same
+day (live-reported): file-first raised LyX's "changed on disk" banner on
+every edit and the blocked reload aborted otherwise-good runs. Current
+order in pipe mode: gotoParagraph + clipboard paste + post-paste verify,
+then undo → alternate-transport retry → applyViaFileWrite (splice +
+buffer-external-modification-clear + buffer-reload, verified from disk).
+The file write is the LAST resort, never the first move. Guards kept:
+reloadPreservingCursor captures the cursor at action START (preActionCursor)
+and restores it after a successful reload, but if the reload was NOT
+executed (banner/modal blocking the LFUN queue) it returns false and NO
+further LFUNs are dispatched into the blocked queue (LyX 2.5.3 crashed
+dispatching reload into the "changed on disk" banner, live-found
+2026-12-08); the edit is still verified from disk and the undo stack
+records the pre-edit snapshot either way.
+
+## File-first write path (2026-12-08 redesign) — SUPERSEDED, kept for reference
 
 The LyX pipe has NO structured-insert LFUN (only clipboard `paste` and
 plain-text `self-insert`), so the clipboard was the only way to write —

@@ -609,10 +609,9 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   });
 
-  it('pipe mode: targeted edits are file-first — no clipboard, no cursor walk (2026-12-08 redesign)', async () => {
-    // File-first: rewrite-at goes straight to splice + buffer-reload, verified
-    // from disk. The clipboard paste path is not used at all (paste/undo/copy
-    // counters stay 0), which is what makes it identical on every OS.
+  it('pipe mode: targeted edits are clipboard-first; the file write is only the fallback (2026-12-08 revert)', async () => {
+    // Clipboard-first (as in 1.20.11, which worked live): the paste path
+    // runs and no file splice/reload happens when the clipboard works.
     const harness = await startHarness(
       [
         'Rewriting p2.\n```lyx\n\\begin_layout Standard\nsecond body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
@@ -632,12 +631,9 @@ describe('multi-action runs over the message stream', () => {
     });
     const frames = await readSse(res);
 
-    expect(harness.lyx.client.calls.reload).toBe(1);
-    expect(harness.lyx.client.calls.paste).toBe(0);
-    expect(harness.lyx.client.calls.undo).toBe(0);
-    expect(harness.lyx.client.calls.copy).toBe(0);
+    expect(harness.lyx.client.calls.paste).toBe(1);
+    expect(harness.lyx.client.calls.reload).toBe(0);
     expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
-    // The fake's reload rebuilt the buffer from the spliced file:
     expect(harness.doc.paragraphs[1]!.text).toBe('second body rewritten');
     expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
     expect(frames.at(-1)).toEqual({ done: true });
@@ -743,7 +739,7 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   }, 30_000);
 
-  it('pipe mode: file-first reload restores the cursor instead of jumping to the top (live-reported 2026-12-08)', async () => {
+  it('pipe mode: the file-write fallback reload restores the cursor instead of jumping to the top (live-reported 2026-12-08)', async () => {
     // buffer-reload drops the cursor at the document start and every LFUN
     // snaps the view to the cursor — the user saw the view jump to the top
     // after every edit. The reload must capture server-get-xy and restore
@@ -753,7 +749,7 @@ describe('multi-action runs over the message stream', () => {
         'Rewriting p2.\n```lyx\n\\begin_layout Standard\nsecond body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
         'Done.\n[ACTION: none]',
       ],
-      { initialCursor: 2 },
+      { initialCursor: 2, noPaste: true },
     );
     cleanups.push(async () => {
       await new Promise<void>((resolve) => harness.server.close(() => resolve()));
@@ -780,7 +776,7 @@ describe('multi-action runs over the message stream', () => {
       'First edit.\n```lyx\n\\begin_layout Standard\nfirst body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
       'Second edit.\n```lyx\n\\begin_layout Standard\nsecond body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p3]',
       'Done.\n[ACTION: none]',
-    ]);
+    ], { noPaste: true });
     cleanups.push(async () => {
       await new Promise<void>((resolve) => harness.server.close(() => resolve()));
       await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
@@ -806,8 +802,9 @@ describe('multi-action runs over the message stream', () => {
     await undo();
     expect(harness.doc.paragraphs[1]!.text).toBe('first body');
     expect(harness.doc.paragraphs[2]!.text).toBe('second body');
-    // Both undos were file restores — the LyX undo LFUN was never needed.
-    expect(harness.lyx.client.calls.undo).toBe(0);
+    // The two undo-LFUN calls were the lost-paste cleanups in the clipboard
+    // path; the actual reverts were file restores, not LyX undos.
+    expect(harness.lyx.client.calls.undo).toBe(2);
   });
 
   it('pipe mode: a lost paste with a failing file fallback is reported honestly', async () => {
