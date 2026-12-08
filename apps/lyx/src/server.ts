@@ -917,6 +917,25 @@ function createLyxBackend(
   }
 
   /**
+   * Reload the buffer from disk WITHOUT yanking the view to the top:
+   * buffer-reload drops the cursor at the document start, and every LFUN
+   * snaps LyX's view to the cursor (AGENTS.md "LyX view disturbance"), so
+   * capture the cursor pit/pos first and restore it after the reload.
+   */
+  async function reloadPreservingCursor(session: CompanionSession<LyxState>): Promise<void> {
+    const cursor = await session.state.lyx.getCursorPit();
+    await session.state.lyx.clearExternalModification();
+    await session.state.lyx.reloadFromDisk();
+    if (cursor) {
+      try {
+        await session.state.lyx.paragraphGoto(cursor[0], cursor[1]);
+      } catch {
+        /* cursor restore is best-effort */
+      }
+    }
+  }
+
+  /**
    * Clipboard-free fallback for PIPE mode (live-found 2026-12-07, KDE
    * Wayland without xclip: the wl-copy x-lyx selection is never delivered,
    * so every paste lands empty and there is no alternate transport to retry
@@ -995,8 +1014,7 @@ function createLyxBackend(
     try {
       await fs.writeFile(filePath, lines.join('\n'), 'utf8');
       session.state.docSnapshot = null;
-      await session.state.lyx.clearExternalModification();
-      await session.state.lyx.reloadFromDisk();
+      await reloadPreservingCursor(session);
       // Verify from the file on disk (the reload reply is not trustworthy).
       const check = await readDocumentSnapshot(session);
     const wantCtx = buildDocumentContext(assemblePasteDocument(header, outcome.body));
@@ -1369,8 +1387,7 @@ function createLyxBackend(
         stack.pop();
         await fs.writeFile(docPath, top.raw, 'utf8');
         session.state.docSnapshot = null;
-        await session.state.lyx.clearExternalModification();
-        await session.state.lyx.reloadFromDisk();
+        await reloadPreservingCursor(session);
         return { ok: true };
       }
       await session.state.lyx.undo();

@@ -747,6 +747,20 @@ export class LyxServerClient extends EventEmitter {
   }
 
   /**
+   * Current cursor position as [pit, pos] via `server-get-xy`, or null when
+   * the pipe cannot answer (deaf pipe / modal busy). Used to restore the
+   * cursor after a buffer-reload, which otherwise drops it at the document
+   * start and yanks the view to the top (live-reported 2026-12-08).
+   */
+  async getCursorPit(): Promise<[number, number] | null> {
+    const reply = await this.tryRequest('server-get-xy');
+    if (!reply) return null;
+    const m = /(\d+)\s+(\d+)/.exec(reply);
+    if (!m) return null;
+    return [Number(m[1]), Number(m[2])];
+  }
+
+  /**
    * Reload the buffer from its file on disk. Returns false when LyX did not
    * answer (deaf pipe / modal busy) — the caller must verify the effect from
    * the file, not from this return value.

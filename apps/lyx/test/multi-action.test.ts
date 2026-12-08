@@ -122,9 +122,9 @@ class FailingAgent implements AgentRunner {
  */
 function fakeLyx(
   doc: FakeDoc,
-  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean; rawDoc?: string } = {},
+  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number } = {},
 ) {
-  let cursor = 0;
+  let cursor = hooks.initialCursor ?? 0;
   let reloaded = false;
   let selection: { p: number; start: number; end: number } | null = null;
   let fileOverride: string | null = null;
@@ -204,6 +204,10 @@ function fakeLyx(
       selection = null;
       return true;
     },
+    async getCursorPit() {
+      return [cursor, 0] as [number, number];
+    },
+    getCursor: () => cursor,
     async paragraphGoto(pit: number) {
       client.calls.goto += 1;
       // Test hook: force the direct jump to be rejected (unknown LFUN) so
@@ -376,7 +380,7 @@ interface Harness {
 
 async function startHarness(
   replies: string[],
-  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean; rawDoc?: string } = {},
+  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number } = {},
   agentOverride?: AgentRunner,
   extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }>; rawDoc?: string } = {},
 ): Promise<Harness> {
@@ -733,6 +737,35 @@ describe('multi-action runs over the message stream', () => {
     // rewrites the original raw doc, so disk content is not asserted.
     expect(frames.at(-1)).toEqual({ done: true });
   }, 30_000);
+
+  it('pipe mode: file-first reload restores the cursor instead of jumping to the top (live-reported 2026-12-08)', async () => {
+    // buffer-reload drops the cursor at the document start and every LFUN
+    // snaps the view to the cursor — the user saw the view jump to the top
+    // after every edit. The reload must capture server-get-xy and restore
+    // the cursor with paragraph-goto afterwards.
+    const harness = await startHarness(
+      [
+        'Rewriting p2.\n```lyx\n\\begin_layout Standard\nsecond body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Done.\n[ACTION: none]',
+      ],
+      { initialCursor: 2 },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+    expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['rewrite-at']);
+    // Cursor was at pit 2 (p3) before the edit and must be back there after
+    // the reload, not at the top:
+    expect((harness.lyx.client as unknown as { getCursor: () => number }).getCursor()).toBe(2);
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
 
   it('pipe mode: Undo edit restores file-first edits step by step via file snapshots (not the undo LFUN)', async () => {
     // File-first edits go through buffer-reload, which may clear LyX's undo
