@@ -134,6 +134,13 @@ export interface LyxState {
    */
   docSnapshot?: DocumentSnapshot | null;
   /**
+   * App-level undo stack for FILE-FIRST edits: the raw file content before
+   * each successful splice. LyX's own undo stack may not survive
+   * `buffer-reload`, so "Undo edit" restores these snapshots (write back +
+   * clear + reload) instead of relying on the `undo` LFUN. Capped at 50.
+   */
+  fileUndoStack?: { path: string; raw: string }[];
+  /**
    * Result of the last direct `paragraph-goto` jump probe for a document:
    * pit ids need not line up with the file outline when insets own
    * paragraphs (live-verified), so in such documents the jump lands wrong
@@ -996,7 +1003,13 @@ function createLyxBackend(
     const want = wantCtx.outline.map((o) => normalizeForCompare(o.preview ?? '')).filter((t) => t.length > 0);
     const disk = check.ctx.outline.map((o) => normalizeForCompare(o.preview ?? ''));
       for (let i = 0; i + want.length <= disk.length; i++) {
-        if (want.every((w, j) => isLikelyMatch(w, disk[i + j] ?? ''))) return null;
+        if (want.every((w, j) => isLikelyMatch(w, disk[i + j] ?? ''))) {
+          // Verified: remember the pre-edit content for app-level undo.
+          const stack = (session.state.fileUndoStack ??= []);
+          stack.push({ path: filePath, raw: originalRaw });
+          if (stack.length > 50) stack.splice(0, stack.length - 50);
+          return null;
+        }
       }
       logError(
         `[lyx] direct-write fallback action=${outcome.action}: edited blocks not found after file rewrite`,
@@ -1286,6 +1299,7 @@ function createLyxBackend(
         clipboard: new LyxClipboard(options.clipboard),
         documentPath: null,
         docSnapshot: null,
+        fileUndoStack: [],
         saveConsent: new Set(),
         saveAsCandidate: null,
         restoreClipboard: async () => {},
@@ -1341,7 +1355,24 @@ function createLyxBackend(
     },
 
     async undo(session) {
-      await refreshActiveDocument(session);
+      const docPath = await refreshActiveDocument(session);
+      // File-first edits may not be revertable via LyX's undo LFUN (the
+      // buffer-reload can clear the undo stack): restore the pre-edit file
+      // snapshot instead. Falls back to the LFUN for clipboard-path edits.
+      const stack = session.state.fileUndoStack ?? [];
+      while (stack.length > 0) {
+        const top = stack[stack.length - 1]!;
+        if (top.path !== docPath) {
+          stack.pop();
+          continue;
+        }
+        stack.pop();
+        await fs.writeFile(docPath, top.raw, 'utf8');
+        session.state.docSnapshot = null;
+        await session.state.lyx.clearExternalModification();
+        await session.state.lyx.reloadFromDisk();
+        return { ok: true };
+      }
       await session.state.lyx.undo();
       return { ok: true };
     },

@@ -734,6 +734,44 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   }, 30_000);
 
+  it('pipe mode: Undo edit restores file-first edits step by step via file snapshots (not the undo LFUN)', async () => {
+    // File-first edits go through buffer-reload, which may clear LyX's undo
+    // stack — so the app keeps its own stack of pre-edit file snapshots and
+    // the undo route restores them one at a time.
+    const harness = await startHarness([
+      'First edit.\n```lyx\n\\begin_layout Standard\nfirst body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+      'Second edit.\n```lyx\n\\begin_layout Standard\nsecond body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p3]',
+      'Done.\n[ACTION: none]',
+    ]);
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite both' }),
+    });
+    const frames = await readSse(res);
+    expect(frames.filter((f) => typeof f.applied === 'string')).toHaveLength(2);
+    expect(harness.doc.paragraphs[1]!.text).toBe('first body rewritten');
+    expect(harness.doc.paragraphs[2]!.text).toBe('second body rewritten');
+
+    const undo = () =>
+      fetch(`${harness.base}/api/session/${harness.sessionId}/undo`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      });
+    await undo();
+    expect(harness.doc.paragraphs[1]!.text).toBe('first body rewritten');
+    expect(harness.doc.paragraphs[2]!.text).toBe('second body');
+    await undo();
+    expect(harness.doc.paragraphs[1]!.text).toBe('first body');
+    expect(harness.doc.paragraphs[2]!.text).toBe('second body');
+    // Both undos were file restores — the LyX undo LFUN was never needed.
+    expect(harness.lyx.client.calls.undo).toBe(0);
+  });
+
   it('pipe mode: a lost paste with a failing file fallback is reported honestly', async () => {
     // Same KDE Wayland scenario, but LyX also refuses the reload — nothing
     // landed anywhere, so the run must undo and report, not fake success.

@@ -489,9 +489,12 @@ the same shape as the LO/OnlyOffice UNO paths. The clipboard choreography
 remains only as a fallback when the file write fails (the original file
 content is RESTORED on failure so buffer and disk stay consistent) and
 for selection-based rewrite/insert, which have no [pN] to splice at.
-Write-only (deaf-pipe) mode keeps the clipboard path. Caveat to verify
-live: LyX's own undo stack may not survive `buffer-reload` — if so,
-app-level undo should snapshot the raw file before each write.
+Write-only (deaf-pipe) mode keeps the clipboard path. Undo: since
+`buffer-reload` may clear LyX's undo stack, every successful file-first
+splice pushes the pre-edit raw file onto `state.fileUndoStack` (capped at
+50) and the undo route restores those snapshots one at a time (write +
+clear + reload), only falling back to the `undo` LFUN for clipboard-path
+edits — so "Undo edit" steps back through each agent edit exactly.
 
 ## Pitfalls found while wiring the app (2026-10-03)
 
