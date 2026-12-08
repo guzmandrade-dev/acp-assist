@@ -275,12 +275,13 @@ export class LyxServerClient extends EventEmitter {
         stream.on('open', () => {
           if (helloSent) return;
           helloSent = true;
-          try {
-            this.send(`LYXSRV:${this.clientName}:hello\n`);
-            this.helloPending = true;
-          } catch {
-            /* .in broken: requests will fail with their own errors */
-          }
+          void this.send(`LYXSRV:${this.clientName}:hello\n`)
+            .then(() => {
+              this.helloPending = true;
+            })
+            .catch(() => {
+              /* .in broken: requests will fail with their own errors */
+            });
         });
         stream.on('data', (chunk: string) => {
           bytes += chunk.length;
@@ -343,11 +344,9 @@ export class LyxServerClient extends EventEmitter {
     // the lifetime of the LyX process). Best-effort: a failing write
     // (LyX gone) must not block teardown.
     if (this.inFd !== null && !this.helloPending) {
-      try {
-        this.send(`LYXSRV:${this.clientName}:bye\n`);
-      } catch {
+      void this.send(`LYXSRV:${this.clientName}:bye\n`).catch(() => {
         /* pipe gone — nothing to deregister from */
-      }
+      });
     }
     if (this.inFd !== null) {
       try {
@@ -366,7 +365,7 @@ export class LyxServerClient extends EventEmitter {
   /** Send an LFUN and wait for its INFO/ERROR reply. Returns the reply line. */
   async request(func: string, arg = '', timeoutMs?: number): Promise<string> {
     if (this.mode === 'write-only') {
-      this.send(`LYXCMD:${this.clientName}:${func}:${arg}\n`);
+      await this.send(`LYXCMD:${this.clientName}:${func}:${arg}\n`);
       await sleep(this.graceFor(func));
       // Synthetic empty success: replies can never arrive on a deaf pipe.
       // Callers that need data (filename, layout, statistics) use the
@@ -407,7 +406,13 @@ export class LyxServerClient extends EventEmitter {
       }, timeout);
     });
 
-    this.send(`LYXCMD:${this.clientName}:${func}:${arg}\n`);
+    try {
+      await this.send(`LYXCMD:${this.clientName}:${func}:${arg}\n`);
+    } catch (e) {
+      // Do not leave the waiter registered: it would linger until timeout.
+      for (const w of this.waiters) if (w.func === func) this.waiters.delete(w);
+      throw e;
+    }
     const reply = await promise;
     if (reply === undefined) {
       throw new LyxPipeError(
@@ -537,12 +542,36 @@ export class LyxServerClient extends EventEmitter {
     // 'message' event above already surfaced the line to any listener.
   }
 
-  private send(line: string): void {
+  private async send(line: string): Promise<void> {
     // The .in fd is opened (bounded) in start(); a sync open here could
     // block the event loop forever when the pipe pool is exhausted (CI hang,
-    // 2026-11-26) — fail the command instead.
-    if (this.inFd === null) throw new LyxPipeError(`LyXServer .in pipe not open (${this.inPath})`);
-    fs.writeSync(this.inFd, line);
+    // 2026-11-26) — fail the command instead. If the write fails (EPIPE:
+    // LyX crashed or closed — live-reported 2026-12-08), try ONE transparent
+    // re-open in case the pipe was re-created, then fail cleanly.
+    if (this.inFd === null) {
+      if (!this.isAvailable()) {
+        throw new LyxPipeError(
+          `LyX connection lost: ${this.inPath} is gone — LyX was closed or crashed. ` +
+            'Restart LyX with the document open, then retry.',
+        );
+      }
+      this.inFd = await this.openPipeWriteBounded(this.inPath, 2_000);
+    }
+    try {
+      fs.writeSync(this.inFd, line);
+    } catch (e) {
+      try { fs.closeSync(this.inFd); } catch { /* already closed */ }
+      this.inFd = null;
+      if ((e as NodeJS.ErrnoException).code === 'EPIPE' && this.isAvailable()) {
+        this.inFd = await this.openPipeWriteBounded(this.inPath, 2_000);
+        fs.writeSync(this.inFd, line);
+      } else {
+        throw new LyxPipeError(
+          `LyX connection lost while sending (${(e as NodeJS.ErrnoException).code ?? 'write error'}) — ` +
+            'LyX was closed or crashed. Restart LyX with the document open, then retry.',
+        );
+      }
+    }
     this.emit('sent', line.trim());
   }
 
@@ -587,7 +616,7 @@ export class LyxServerClient extends EventEmitter {
     let text = '';
     let hasLyx = false;
     for (let attempt = 0; attempt < 3; attempt++) {
-      this.send(`LYXCMD:${this.clientName}:copy:\n`);
+      await this.send(`LYXCMD:${this.clientName}:copy:\n`);
       await pollUntil(
         async () => {
           if (await f.hasClipboardLyxPayload()) return true;
@@ -849,7 +878,7 @@ export class LyxServerClient extends EventEmitter {
     if (this.mode === 'write-only') {
       // Deaf pipe: no replies can arrive; fire the batch and give LyX's
       // dispatch queue one grace period for the whole batch.
-      this.send(lines);
+      await this.send(lines);
       await sleep(Math.min(Math.max(this.graceFor(func), count * 4), 5_000));
       return true;
     }
@@ -880,7 +909,11 @@ export class LyxServerClient extends EventEmitter {
       };
       timer = setTimeout(() => finish(false), timeout);
       waiters.add(waiter);
-      this.send(lines);
+      void this.send(lines).catch(() => {
+        clearTimeout(timer);
+        waiters.delete(waiter);
+        finish(false);
+      });
     });
   }
 

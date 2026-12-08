@@ -6,7 +6,7 @@
  * on Linux/macOS, so the suite runs everywhere.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { LyxServerClient } from '../src/lyxserver/client.js';
+import { LyxServerClient, LyxPipeError } from '../src/lyxserver/client.js';
 import { MockLyxServer } from './mock-lyx-server.js';
 
 // Integration suites drive dozens of real pipe round-trips (each ends the
@@ -28,6 +28,14 @@ async function startMock(paragraphs?: Array<{ layout: string; text: string }>) {
   await client.start();
   return { mock, client };
 }
+
+  it('a dead pipe fails with a clean "connection lost" error, not a raw EPIPE (live-found 2026-12-08: LyX crashed mid-run)', async () => {
+    const { mock, client } = await startMock();
+    await mock.stop(); // simulate LyX crashing: the pipe disappears
+    activeMocks.pop(); // already stopped
+    await expect(client.request('server-get-filename', '', 2_000)).rejects.toThrow(LyxPipeError);
+    await expect(client.request('server-get-filename', '', 2_000)).rejects.toThrow(/connection lost/);
+  });
 
 afterEach(async () => {
   for (const { mock, client } of activeMocks.splice(0)) {

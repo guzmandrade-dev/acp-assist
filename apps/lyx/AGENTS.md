@@ -500,7 +500,11 @@ every dispatched LFUN snaps LyX's view to the cursor (see "LyX view
 disturbance"), so all reloads go through `reloadPreservingCursor` —
 capture `server-get-xy` (pit/pos) before the reload and restore it with
 `paragraph-goto` after (live-reported 2026-12-08: the view jumped to the
-top after every file-first edit).
+top after every file-first edit). Dead pipe: if LyX crashes mid-run the
+.in write fails with EPIPE — send() now re-opens the pipe once (in case it
+was re-created) and otherwise throws a clean LyxPipeError "LyX connection
+lost … restart LyX", instead of leaking a raw EPIPE (live-found
+2026-12-08).
 
 ## Pitfalls found while wiring the app (2026-10-03)
 
