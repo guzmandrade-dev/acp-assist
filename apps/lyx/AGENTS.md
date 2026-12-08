@@ -494,7 +494,13 @@ Write-only (deaf-pipe) mode keeps the clipboard path. Undo: since
 splice pushes the pre-edit raw file onto `state.fileUndoStack` (capped at
 50) and the undo route restores those snapshots one at a time (write +
 clear + reload), only falling back to the `undo` LFUN for clipboard-path
-edits — so "Undo edit" steps back through each agent edit exactly.
+edits — so "Undo edit" steps back through each agent edit exactly. View
+disturbance: `buffer-reload` drops the cursor at the document start and
+every dispatched LFUN snaps LyX's view to the cursor (see "LyX view
+disturbance"), so all reloads go through `reloadPreservingCursor` —
+capture `server-get-xy` (pit/pos) before the reload and restore it with
+`paragraph-goto` after (live-reported 2026-12-08: the view jumped to the
+top after every file-first edit).
 
 ## Pitfalls found while wiring the app (2026-10-03)
 
