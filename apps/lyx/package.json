@@ -86,5 +86,25 @@
       "oneClick": true,
       "perMachine": false
     }
+  },
+  "exports": {
+    ".": "./dist/electron/main.js",
+    "./dist/*": "./dist/*",
+    "./lyxserver": {
+      "types": "./dist/lyxserver/client.d.ts",
+      "import": "./dist/lyxserver/client.js"
+    },
+    "./pipe-config": {
+      "types": "./dist/lyxserver/pipe-config.d.ts",
+      "import": "./dist/lyxserver/pipe-config.js"
+    },
+    "./context": {
+      "types": "./dist/lyx/context.d.ts",
+      "import": "./dist/lyx/context.js"
+    },
+    "./verification": {
+      "types": "./dist/lyx/verification.d.ts",
+      "import": "./dist/lyx/verification.js"
+    }
   }
 }

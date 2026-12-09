@@ -1,0 +1,46 @@
+# @acp-assist/lyx-mcp
+
+A stdio [MCP](https://modelcontextprotocol.io) server that lets any
+MCP-capable agent (Claude Code, Codex, Vibe, ...) read and edit LyX
+documents — reusing the companion app's pipe client, .lyx parser, and
+beamer-safe splicer, so edits are verified from disk and undoable.
+
+## Install
+
+```sh
+npm install -g @acp-assist/lyx-mcp
+```
+
+or run without installing: `npx @acp-assist/lyx-mcp`.
+
+## Configure an agent
+
+```json
+{ "mcpServers": { "lyx": { "command": "lyx-mcp" } } }
+```
+
+Requires LyX running with a saved document and the LyXServer pipe enabled
+(Preferences -> Paths). The pipe base is auto-discovered from LyX's
+preferences (`~/.lyx/lyxpipe` on Linux/macOS); override with `LYX_PIPE`.
+
+## Tools
+
+| Tool | Description |
+| --- | --- |
+| `lyx_status` | Pipe availability, client mode, active document |
+| `lyx_outline` | Document as `[pN]` paragraph ids with layout/preview/line anchor |
+| `lyx_read_paragraph` | Raw .lyx block of `[pN]` |
+| `lyx_apply_edit` | `rewrite-at` / `insert-after` / `insert-before` / `insert-top` / `delete-at` — file-first splice + `buffer-reload`, verified from disk, no clipboard |
+| `lyx_undo` | Restore the pre-edit snapshot of the last apply |
+
+## How it works
+
+The server speaks MCP over stdio. Writes never touch the OS clipboard:
+`buffer-write` flushes LyX's buffer, the edit is spliced into the file
+(`topLevelBlockRanges`, depth-tracked so beamer `\begin_deeper` frames
+are safe), then `buffer-external-modification-clear` + `buffer-reload`,
+and the result is verified by re-parsing the file on disk. If the reload
+is blocked (the "changed on disk" banner), no further LFUNs are
+dispatched into the blocked queue — the disk-verified edit stands and
+LyX picks it up when the banner is dismissed. Failed verifications
+restore the original file.

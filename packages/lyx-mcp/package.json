@@ -1,0 +1,42 @@
+{
+  "name": "@acp-assist/lyx-mcp",
+  "version": "0.1.0",
+  "description": "MCP server that lets any MCP-capable agent read and edit LyX documents through the LyXServer pipe + verified file-first writes.",
+  "type": "module",
+  "main": "./dist/server.js",
+  "types": "./dist/server.d.ts",
+  "bin": {
+    "lyx-mcp": "./dist/server.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    },
+    "./service": {
+      "types": "./dist/service.d.ts",
+      "import": "./dist/service.js"
+    }
+  },
+  "scripts": {
+    "build": "npm run build -w lyx-acp-assist && tsc",
+    "dev": "tsc --watch",
+    "typecheck": "npm run build -w lyx-acp-assist && tsc --noEmit",
+    "test": "npm run build -w lyx-acp-assist && vitest run"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@acp-assist/core": "*",
+    "lyx-acp-assist": "*",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

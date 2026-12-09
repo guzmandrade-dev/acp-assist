@@ -30,6 +30,7 @@ import {
   splitTopLevelParagraphs,
   stripTrackedDeletions,
   isEmptyParagraphBlock,
+  topLevelBlockRanges,
   findMarkupProblems,
   extractFormulaContents,
   type DocumentContext,
@@ -906,38 +907,6 @@ function createLyxBackend(
     return 'Paste verification failed: the pasted content is not in the document.';
   }
 
-
-  /**
-   * Line ranges (0-based, inclusive) of the outermost \begin_layout …
-   * \end_layout blocks in the raw file, skipping truly empty shells so the
-   * ranges align 1:1 with the outline's [pN] ids. Nested layouts (beamer
-   * \begin_deeper) and insets are tracked by depth so a nested \end_layout
-   * never closes an outer block.
-   */
-  function topLevelBlockRanges(lines: string[]): { start: number; end: number }[] {
-    const ranges: { start: number; end: number }[] = [];
-    let start = -1;
-    let layoutDepth = 0;
-    let insetDepth = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i] ?? '';
-      if (/^\\begin_layout\b/.test(line)) {
-        if (layoutDepth === 0 && insetDepth === 0) start = i;
-        layoutDepth++;
-      } else if (/^\\end_layout\b/.test(line)) {
-        layoutDepth = Math.max(0, layoutDepth - 1);
-        if (layoutDepth === 0 && insetDepth === 0 && start >= 0) {
-          if (!isEmptyParagraphBlock(lines.slice(start, i + 1).join('\n'))) {
-            ranges.push({ start, end: i });
-          }
-          start = -1;
-        }
-      }
-      if (/^\\begin_inset\b/.test(line)) insetDepth++;
-      if (/^\\end_inset\b/.test(line)) insetDepth = Math.max(0, insetDepth - 1);
-    }
-    return ranges;
-  }
 
   /**
    * Reload the buffer from disk WITHOUT yanking the view to the top:

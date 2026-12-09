@@ -104,6 +104,9 @@ packages/core/    @acp-assist/core: shared ACP client, types, attachment
                   conversion, chat-history persistence, restart replay
 packages/panel/   @acp-assist/panel: the shared companion panel UI + Electron/
                   standalone shell hosts
+packages/lyx-mcp/  @acp-assist/lyx-mcp: stdio MCP server (lyx-mcp) exposing LyX
+                  to any MCP-capable agent — outline/read/apply-edit/undo
+                  over the LyXServer pipe with verified file-first writes
 apps/acp-assist/  Unified companion: one app, in-app switcher between the
                   three editors and the PDF-review mode (multi-backend host
                   around the same servers)
