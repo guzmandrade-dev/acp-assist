@@ -42,6 +42,22 @@ export class LyxService {
   private readonly client: LyxServerClient;
   private readonly undoStack: { path: string; raw: string }[] = [];
   private started = false;
+  /**
+   * Session pin: the first tool call that resolves a document pins it, and
+   * every later call refuses if LyX's focused buffer moved elsewhere. Edits
+   * can take minutes, and the pipe always dispatches to the CURRENT buffer,
+   * so without the pin a focus change mid-conversation would silently
+   * retarget [pN] addresses at a different file. Switch deliberately with
+   * useDocument() (the lyx_use_document tool).
+   */
+  private pinnedDocument: string | null = null;
+  /**
+   * The focused document as of the moment the pin was set. Calls are allowed
+   * while focus is either on the pinned document or still where it was when
+   * pinned (so useDocument can pin a non-focused file); focus moving anywhere
+   * else is an unexpected alt-tab and refuses the call.
+   */
+  private pinFocus: string | null = null;
 
   constructor(client?: LyxServerClient) {
     this.client = client ?? new LyxServerClient({});
@@ -65,13 +81,47 @@ export class LyxService {
     } catch {
       document = null;
     }
-    return { available, mode: this.client.mode, document };
+    return { available, mode: this.client.mode, document, pinned: this.pinnedDocument };
+  }
+
+  /**
+   * Deliberately (re)pin the session to a document. With no path, pins to
+   * LyX's currently focused document; with a path, the file must exist.
+   * Note the pipe still dispatches buffer LFUNs to the focused buffer, so
+   * prefer focusing the document in LyX as well.
+   */
+  async useDocument(file?: string): Promise<{ pinned: string; active: string | null }> {
+    await this.start();
+    let target = file?.trim();
+    if (!target) {
+      target = (await this.client.getFilename()).trim() || undefined;
+      if (!target) throw new Error('LyX has no active saved document to pin to.');
+    } else {
+      const st = await fs.stat(target).catch(() => null);
+      if (!st?.isFile()) throw new Error(`No such file: ${target}`);
+    }
+    this.pinnedDocument = target;
+    this.pinFocus = (await this.client.getFilename().catch(() => '')).trim() || null;
+    return { pinned: target, active: this.pinFocus };
   }
 
   private async activeDocument(): Promise<string> {
     await this.start();
     const name = (await this.client.getFilename()).trim();
     if (!name) throw new Error('LyX has no active saved document.');
+    if (this.pinnedDocument) {
+      if (name === this.pinnedDocument) {
+        this.pinFocus = name;
+      } else if (name !== this.pinFocus) {
+        throw new Error(
+          `LyX's active document changed (now "${name}", pinned to "${this.pinnedDocument}"). ` +
+            'Nothing was read or edited. Call lyx_use_document to switch deliberately.',
+        );
+      }
+      return this.pinnedDocument;
+    }
+    this.pinnedDocument = name;
+    this.pinFocus = name;
     return name;
   }
 

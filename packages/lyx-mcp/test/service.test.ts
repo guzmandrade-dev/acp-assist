@@ -125,4 +125,52 @@ describe('LyxService', () => {
     expect(res.error).toMatch(/out of range/);
     expect(await fs.readFile(file, 'utf8')).toBe(before);
   });
+
+  it('pins the document on first use and refuses when focus moves', async () => {
+    const fileA = await makeDoc(['alpha']);
+    const fileB = await makeDoc(['beta']);
+    let focused = fileA;
+    const client = { ...fakeClient(fileA), getFilename: async () => focused };
+    const svc = new LyxService(client as never);
+    await svc.outline(); // pins to fileA
+    const status = await svc.status();
+    expect(status.pinned).toBe(fileA);
+
+    focused = fileB; // user alt-tabs to another document mid-session
+    await expect(svc.outline()).rejects.toThrow(/active document changed/);
+    await expect(
+      svc.applyEdit({
+        action: 'rewrite-at',
+        target: 1,
+        body: '\\begin_layout Standard\nsneaky\n\\end_layout',
+      }),
+    ).rejects.toThrow(/active document changed/);
+    // Neither file was touched by the refused edit:
+    expect(await fs.readFile(fileA, 'utf8')).toContain('alpha');
+    expect(await fs.readFile(fileB, 'utf8')).toContain('beta');
+    expect(await fs.readFile(fileB, 'utf8')).not.toContain('sneaky');
+  });
+
+  it('lyx_use_document re-pins deliberately (by path or to the focused doc)', async () => {
+    const fileA = await makeDoc(['alpha']);
+    const fileB = await makeDoc(['beta']);
+    let focused = fileA;
+    const client = { ...fakeClient(fileA), getFilename: async () => focused };
+    const svc = new LyxService(client as never);
+    await svc.outline(); // pin fileA
+    await expect(svc.readParagraph(1)).resolves.toContain('alpha');
+
+    // Explicit switch by path, even while another buffer is focused:
+    const pinned = await svc.useDocument(fileB);
+    expect(pinned).toMatchObject({ pinned: fileB, active: fileA });
+    expect(await svc.readParagraph(1)).toContain('beta');
+
+    // Switch back to whatever is focused:
+    focused = fileA;
+    const rePinned = await svc.useDocument();
+    expect(rePinned.pinned).toBe(fileA);
+    expect(await svc.readParagraph(1)).toContain('alpha');
+
+    await expect(svc.useDocument('/nonexistent/nope.lyx')).rejects.toThrow(/No such file/);
+  });
 });

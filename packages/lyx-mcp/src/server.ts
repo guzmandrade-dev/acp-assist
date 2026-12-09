@@ -6,7 +6,7 @@
  *   { "mcpServers": { "lyx": { "command": "lyx-mcp" } } }
  * Requires LyX running with a saved document and the LyXServer pipe
  * enabled (Preferences -> Paths). Tools: lyx_status, lyx_outline,
- * lyx_read_paragraph, lyx_apply_edit, lyx_undo.
+ * lyx_read_paragraph, lyx_apply_edit, lyx_use_document, lyx_undo.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -52,6 +52,18 @@ export function createServer(service: LyxService = new LyxService()): McpServer 
       },
     },
     async (input) => ({ content: [{ type: 'text', text: JSON.stringify(await service.applyEdit(input), null, 2) }] }),
+  );
+
+  server.registerTool(
+    'lyx_use_document',
+    {
+      title: 'Pin the active document',
+      description:
+        'Deliberately switch the session pin to a document (absolute path, must exist), or to LyX\'s currently ' +
+        'focused document when path is omitted. The session refuses to read/edit any other document until re-pinned.',
+      inputSchema: { path: z.string().optional().describe('Absolute path of the .lyx file to pin to') },
+    },
+    async ({ path }) => ({ content: [{ type: 'text', text: JSON.stringify(await service.useDocument(path), null, 2) }] }),
   );
 
   server.registerTool(

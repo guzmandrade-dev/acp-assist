@@ -38,7 +38,18 @@ preferences (`~/.lyx/lyxpipe` on Linux/macOS); override with `LYX_PIPE`.
 | `lyx_outline` | Document as `[pN]` paragraph ids with layout/preview/line anchor |
 | `lyx_read_paragraph` | Raw .lyx block of `[pN]` |
 | `lyx_apply_edit` | `rewrite-at` / `insert-after` / `insert-before` / `insert-top` / `delete-at` — file-first splice + `buffer-reload`, verified from disk, no clipboard |
+| `lyx_use_document` | Deliberately pin the session to a document (path, or the focused one). See "Document pinning" below |
 | `lyx_undo` | Restore the pre-edit snapshot of the last apply |
+
+## Document pinning
+
+The pipe always dispatches to LyX's *currently focused* buffer, and edits can
+take minutes — so the session pins the document on the first tool call and
+refuses to read or edit anything else if focus moves (e.g. you alt-tab to
+another LyX window mid-conversation). A refused call changes nothing. Switch
+deliberately with `lyx_use_document` (pass a path, or omit it to pin the
+focused document). For multi-file projects, focus the file you want to edit
+in LyX — `[pN]` ids and edits are always scoped to that one file.
 
 ## How it works
 
