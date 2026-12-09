@@ -84,9 +84,7 @@
     "icon": "build/icon.ico",
     "win": {
       "target": [
-        "nsis",
-        "portable",
-        "zip"
+        "nsis"
       ],
       "icon": "build/icon.ico"
     },
@@ -100,10 +98,7 @@
     },
     "linux": {
       "target": [
-        "AppImage",
-        "deb",
-        "rpm",
-        "tar.gz"
+        "AppImage"
       ],
       "category": "Office",
       "icon": "build/icon-256.png",
