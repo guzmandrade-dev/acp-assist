@@ -7,11 +7,18 @@ beamer-safe splicer, so edits are verified from disk and undoable.
 
 ## Install
 
+From the GitHub release (stable URL, always the latest version — re-run
+the same command to update):
+
 ```sh
-npm install -g @acp-assist/lyx-mcp
+npm install -g https://github.com/guzmandrade-dev/acp-assist/releases/latest/download/lyx-mcp-latest.tgz
 ```
 
-or run without installing: `npx @acp-assist/lyx-mcp`.
+or a specific version:
+
+```sh
+npm install -g https://github.com/guzmandrade-dev/acp-assist/releases/download/vX.Y.Z/acp-assist-lyx-mcp-<mcp-version>.tgz
+```
 
 ## Configure an agent
 

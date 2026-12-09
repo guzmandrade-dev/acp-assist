@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "description": "MCP server that lets any MCP-capable agent read and edit LyX documents through the LyXServer pipe + verified file-first writes.",
   "type": "module",
-  "main": "./dist/server.js",
+  "main": "./dist/bundle.js",
   "types": "./dist/server.d.ts",
   "bin": {
-    "lyx-mcp": "./dist/server.js"
+    "lyx-mcp": "dist/bundle.cjs"
   },
   "exports": {
     ".": {
@@ -19,24 +19,29 @@
     }
   },
   "scripts": {
-    "build": "npm run build -w lyx-acp-assist && tsc",
+    "build": "npm run build -w lyx-acp-assist && tsc && esbuild src/server.ts --bundle --platform=node --format=cjs --target=node22 --main-fields=module,main --outfile=dist/bundle.cjs --banner:js=\"#!/usr/bin/env node\"",
     "dev": "tsc --watch",
     "typecheck": "npm run build -w lyx-acp-assist && tsc --noEmit",
-    "test": "npm run build -w lyx-acp-assist && vitest run"
+    "test": "npm run build -w lyx-acp-assist && vitest run",
+    "pack:dist": "npm run build && npm pack --pack-destination dist"
   },
   "engines": {
     "node": ">=22.0.0"
   },
   "license": "MIT",
-  "dependencies": {
+  "dependencies": {},
+  "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/node": "^26.6.11",
     "@acp-assist/core": "*",
+    "esbuild": "^0.27.0",
     "lyx-acp-assist": "*",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
     "zod": "^4.6.5"
   },
-  "devDependencies": {
-    "@types/node": "^26.6.11",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  }
+  "files": [
+    "dist",
+    "README.md"
+  ]
 }

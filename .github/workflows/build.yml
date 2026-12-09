@@ -75,9 +75,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       # package-plugin.mjs imports jszip (cross-platform since 1.20.0);
-      # the oxt script only needs Python, so deps are only installed here.
+      # the oxt script only needs Python; the acp-assist leg needs Node to
+      # pack the lyx-mcp tarball, so deps are installed for those two.
       - name: Setup Node.js
-        if: matrix.app == 'onlyoffice'
+        if: matrix.app == 'onlyoffice' || matrix.app == 'acp-assist'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -85,8 +86,28 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies (all workspaces)
-        if: matrix.app == 'onlyoffice'
+        if: matrix.app == 'onlyoffice' || matrix.app == 'acp-assist'
         run: npm ci
+
+      # Hermetic lyx-mcp tarball: versioned name plus a stable
+      # lyx-mcp-latest.tgz so users can install/update from
+      # .../releases/latest/download/lyx-mcp-latest.tgz
+      - name: Pack lyx-mcp tarball
+        if: matrix.app == 'acp-assist'
+        shell: bash
+        run: |
+          npm run build -w @acp-assist/lyx-mcp
+          mkdir -p dist-mcp
+          npm pack -w @acp-assist/lyx-mcp --pack-destination dist-mcp
+          cp dist-mcp/*.tgz dist-mcp/lyx-mcp-latest.tgz
+
+      - name: Upload lyx-mcp tarball
+        if: matrix.app == 'acp-assist'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lyx-mcp-tgz
+          path: dist-mcp/*.tgz
+          if-no-files-found: error
 
       - name: Package bridge extension (.oxt)
         if: matrix.app == 'libreoffice'

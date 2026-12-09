@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * lyx-mcp — MCP server exposing LyX to any MCP-capable agent.
  *
@@ -64,9 +63,15 @@ export function createServer(service: LyxService = new LyxService()): McpServer 
   return server;
 }
 
-// Run as a script (not when imported by tests).
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const server = createServer();
-  await server.connect(new StdioServerTransport());
-  console.error('lyx-mcp running on stdio');
+// Run as a script (not when imported by tests). The bundle is CJS, so
+// require.main === module works even when the bin is a symlink.
+declare const require: { main?: unknown } & ((id: string) => unknown);
+declare const module: { id: string };
+const isMain = typeof require !== 'undefined' && require.main === module;
+if (isMain) {
+  void (async () => {
+    const server = createServer();
+    await server.connect(new StdioServerTransport());
+    console.error('lyx-mcp running on stdio');
+  })();
 }
