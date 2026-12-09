@@ -127,7 +127,7 @@ class FailingAgent implements AgentRunner {
  */
 function fakeLyx(
   doc: FakeDoc,
-  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number } = {},
+  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number } = {},
 ) {
   let cursor = hooks.initialCursor ?? 0;
   let reloaded = false;
@@ -334,6 +334,9 @@ function fakeLyx(
     async clearExternalModification() {},
     async reloadFromDisk() {
       client.calls.reload += 1;
+      // Test hook: the "changed on disk" banner blocks the LFUN queue —
+      // the reload is not executed (no reply), but nothing throws.
+      if (hooks.blockReload) return false;
       // Test hook: simulate LyX refusing the reload (modal busy / deaf pipe).
       if (hooks.failReload) throw new Error('buffer-reload rejected');
       // Model the reload: the buffer (and thus the fake document) now
@@ -385,7 +388,7 @@ interface Harness {
 
 async function startHarness(
   replies: string[],
-  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number } = {},
+  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number } = {},
   agentOverride?: AgentRunner,
   extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }>; rawDoc?: string } = {},
 ): Promise<Harness> {
@@ -765,6 +768,38 @@ describe('multi-action runs over the message stream', () => {
     // Cursor was at pit 2 (p3) before the edit and must be back there after
     // the reload, not at the top:
     expect((harness.lyx.client as unknown as { getCursor: () => number }).getCursor()).toBe(2);
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
+  it('pipe mode: a blocked reload never lets the next save clobber the fallback edit (live-found 2026-12-09 cascade)', async () => {
+    // With the "changed on disk" banner up, buffer-reload is not executed:
+    // the fallback edit lives only on disk and LyX's buffer is stale. The
+    // next step's saveDocument must NOT buffer-write over it — otherwise the
+    // edit is silently reverted and later [pN] targets go invalid mid-run.
+    const harness = await startHarness(
+      [
+        'First edit.\n```lyx\n\\begin_layout Standard\nfirst body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Second edit.\n```lyx\n\\begin_layout Standard\nsecond body rewritten\n\\end_layout\n```\n[ACTION: rewrite-at p3]',
+        'Done.\n[ACTION: none]',
+      ],
+      { noPaste: true, blockReload: true },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite both' }),
+    });
+    const frames = await readSse(res);
+    expect(frames.filter((f) => typeof f.applied === 'string')).toHaveLength(2);
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    // Both edits are on disk — the second step's save did not clobber the first:
+    const onDisk = await fs.readFile(harness.doc.file, 'utf8');
+    expect(onDisk).toContain('first body rewritten');
+    expect(onDisk).toContain('second body rewritten');
     expect(frames.at(-1)).toEqual({ done: true });
   });
 

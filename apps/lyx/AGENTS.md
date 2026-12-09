@@ -489,7 +489,13 @@ executed (banner/modal blocking the LFUN queue) it returns false and NO
 further LFUNs are dispatched into the blocked queue (LyX 2.5.3 crashed
 dispatching reload into the "changed on disk" banner, live-found
 2026-12-08); the edit is still verified from disk and the undo stack
-records the pre-edit snapshot either way.
+records the pre-edit snapshot either way. Clobber cascade guard
+(live-found 2026-12-09: runs died mid-way with "invalid target paragraph"
+after several successful edits): when the fallback write's reload was
+blocked, `pendingExternalWrite` records the disk mtime and saveDocument
+SKIPS buffer-write while that mtime is current — otherwise the next step's
+save writes LyX's stale buffer over the fallback edit, reverting it and
+shifting every [pN] id the agent targets next.
 
 ## File-first write path (2026-12-08 redesign) — SUPERSEDED, kept for reference
 

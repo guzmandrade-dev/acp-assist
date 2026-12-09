@@ -144,6 +144,15 @@ export interface LyxState {
   /** Cursor [pit, pos] captured at applyAction/undo start, restored after reloads. */
   preActionCursor?: [number, number] | null;
   /**
+   * Set when the file-first fallback wrote the file but LyX's reload was
+   * blocked (the "changed on disk" banner up). While the file on disk still
+   * has this mtime, saveDocument must NOT buffer-write — LyX's buffer is
+   * stale and saving would clobber the fallback edit (live-found
+   * 2026-12-09: reverted edits shifted [pN] ids → "invalid target paragraph"
+   * mid-run).
+   */
+  pendingExternalWrite?: { path: string; mtimeMs: number } | null;
+  /**
    * Result of the last direct `paragraph-goto` jump probe for a document:
    * pit ids need not line up with the file outline when insets own
    * paragraphs (live-verified), so in such documents the jump lands wrong
@@ -435,6 +444,17 @@ function createLyxBackend(
     // conversation must follow the rename (see migrateIfSaveAs).
     session.state.saveAsCandidate = session.state.documentPath ?? UNSAVED_KEY;
     session.state.docSnapshot = null;
+    // Never save a stale buffer over our own fallback write (see
+    // pendingExternalWrite): the disk version is the newer one.
+    const pending = session.state.pendingExternalWrite;
+    if (pending && session.state.documentPath === pending.path) {
+      const m = await fs.stat(pending.path).then((st) => st.mtimeMs).catch(() => 0);
+      if (m === pending.mtimeMs) {
+        await refreshActiveDocument(session).catch(() => {});
+        return;
+      }
+      session.state.pendingExternalWrite = null;
+    }
     await session.state.lyx.save();
     try {
       // Pick up a save-as that completed during the save. In write-only
@@ -937,6 +957,7 @@ function createLyxBackend(
     // disk" banner up) — report false and let the caller verify from disk.
     const reloaded = await session.state.lyx.reloadFromDisk();
     if (!reloaded) return false;
+    session.state.pendingExternalWrite = null;
     if (cursor) {
       try {
         await session.state.lyx.paragraphGoto(cursor[0], cursor[1]);
@@ -1023,13 +1044,14 @@ function createLyxBackend(
     // original content so the clipboard fallback path (and LyX's buffer)
     // still see a consistent document.
     const originalRaw = snap.raw;
+    let reloadedOk = true;
     try {
       await fs.writeFile(filePath, lines.join('\n'), 'utf8');
       session.state.docSnapshot = null;
       // Give LyX's file watcher a beat to notice the change on a CLEAN
       // buffer (silent auto-reload, no modal) before we dispatch clear+reload.
       await sleep(400);
-      await reloadPreservingCursor(session);
+      reloadedOk = await reloadPreservingCursor(session);
       // Verify from the file on disk (the reload reply is not trustworthy).
       const check = await readDocumentSnapshot(session);
     const wantCtx = buildDocumentContext(assemblePasteDocument(header, outcome.body));
@@ -1041,6 +1063,12 @@ function createLyxBackend(
           const stack = (session.state.fileUndoStack ??= []);
           stack.push({ path: filePath, raw: originalRaw });
           if (stack.length > 50) stack.splice(0, stack.length - 50);
+          // If the reload was blocked (banner), the buffer is stale: mark
+          // the disk write so the next saveDocument does not clobber it.
+          if (!reloadedOk) {
+            const m = await fs.stat(filePath).then((st) => st.mtimeMs).catch(() => 0);
+            session.state.pendingExternalWrite = { path: filePath, mtimeMs: m };
+          }
           return null;
         }
       }
