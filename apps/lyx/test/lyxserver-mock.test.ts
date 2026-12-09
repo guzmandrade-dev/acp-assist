@@ -115,7 +115,11 @@ describePipe('LyXServerClient against mock LyX', () => {
     expect(mock.clipboardText).toBe('Para 9');
     // Overshooting the last row gets an ERROR reply -> false.
     expect(await client.paragraphDownBulk(20)).toBe(false);
-  });
+    // This test drives the most pipe reply cycles in the suite (10 bulk
+    // downs + 2 ups + round-trips); on a saturated CI runner each
+    // reply-then-reconnect cycle stretches, so give it room beyond the
+    // 20s suite default (CI 2026-12-09 run 48410605340 timed out here).
+  }, 60_000);
 
   it('executes the insert-after pN choreography', async () => {
     const { mock, client } = await startMock([
