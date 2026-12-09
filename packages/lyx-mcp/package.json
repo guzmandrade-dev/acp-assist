@@ -34,7 +34,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.11",
     "@acp-assist/core": "*",
-    "esbuild": "^0.27.0",
+    "esbuild": "^0.28.2",
     "lyx-acp-assist": "*",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
