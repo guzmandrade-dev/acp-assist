@@ -671,6 +671,55 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   });
 
+  it('pipe mode: the file-write fallback works on an EMPTY document (insert-top into a fresh beamer file)', async () => {
+    // Live-found (AppImage run): a fresh document's body holds only a truly
+    // empty shell, which both the outline and the splice scan skip — the
+    // fallback used to fail with "target [p0] is out of range (document has
+    // 0 paragraphs)" exactly when the clipboard paste was also broken
+    // (KDE/klipper). It must splice right after \\begin_body instead.
+    const emptyBeamer = [
+      '#LyX 2.5 created this file.',
+      '\\lyxformat 643',
+      '\\begin_document',
+      '\\begin_header',
+      '\\textclass beamer',
+      '\\end_header',
+      '',
+      '\\begin_body',
+      '',
+      '\\begin_layout Frame',
+      '\\end_layout',
+      '',
+      '\\end_body',
+      '\\end_document',
+    ].join('\n');
+    const harness = await startHarness(
+      [
+        'Adding a frame.\n```lyx\n\\\\\\\\begin_layout Frame\nSlide title\n\\\\\\\\end_layout\n```\n[ACTION: insert-top]',
+        'Done.\n[ACTION: none]',
+      ],
+      { rejectPaste: true, rawDoc: emptyBeamer },
+      undefined,
+      { paragraphs: [], rawDoc: emptyBeamer },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'add a slide' }),
+    });
+    const frames = await readSse(res);
+
+    expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['insert-top']);
+    expect(harness.lyx.client.calls.reload).toBe(1);
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
   it('pipe mode: the file-write fallback splices beamer frames with nested layouts correctly (live-found 2026-12-07)', async () => {
     // Beamer docs nest \begin_layout inside \begin_deeper inside a Frame
     // layout. The fallback's splice must track layout depth (a naive scan

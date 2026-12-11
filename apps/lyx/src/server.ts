@@ -970,7 +970,7 @@ function createLyxBackend(
     if (!filePath) return 'no saved document to rewrite';
     if (!outcome.body) return 'no body to apply';
     const target = outcome.target ?? 0;
-    let mode: 'replace' | 'after' | 'before';
+    let mode: 'replace' | 'after' | 'before' | 'empty-body';
     switch (outcome.action) {
       case 'rewrite-at':
         mode = 'replace';
@@ -984,15 +984,18 @@ function createLyxBackend(
       case 'insert-top':
         mode = 'before';
         break;
+      case 'insert':
+        // Plain insert has no [pN] anchor; it is only meaningful on an
+        // EMPTY document (paste at the cursor in the single empty shell),
+        // handled by the empty-body branch below.
+        mode = 'empty-body';
+        break;
       default:
         return `the direct-write fallback does not support [ACTION: ${outcome.action}]`;
     }
     const snap = await readDocumentSnapshot(session);
     const outline = snap.ctx.outline;
     const idx = outcome.action === 'insert-top' ? 0 : target - 1;
-    if (idx < 0 || idx >= outline.length) {
-      return `target [p${target}] is out of range (document has ${outline.length} paragraphs)`;
-    }
     // Line surgery on the raw file. Scan the outermost \begin_layout …
     // \end_layout ranges directly (tracking nested layouts via \begin_deeper
     // and insets via \begin_inset depth) — splitTopLevelParagraphs splits at
@@ -1001,14 +1004,43 @@ function createLyxBackend(
     // are skipped so the ranges line up with the outline's [pN] ids.
     const lines = snap.raw.split('\n');
     const ranges = topLevelBlockRanges(lines);
-    if (idx >= ranges.length) {
-      return `target [p${target}] is out of range (found ${ranges.length} spliceable paragraphs)`;
-    }
-    const range = ranges[idx]!;
     const bodyLines = outcome.body.replace(/\r?\n+$/, '').split('\n');
-    if (mode === 'replace') lines.splice(range.start, range.end - range.start + 1, ...bodyLines);
-    else if (mode === 'after') lines.splice(range.end + 1, 0, ...bodyLines);
-    else lines.splice(range.start, 0, ...bodyLines);
+    if (ranges.length === 0) {
+      // Empty document (live-found: a fresh file's body holds only a truly
+      // empty shell, which both the outline and the splice scan skip, so
+      // there is no [pN] anchor — "target [p0] is out of range (document
+      // has 0 paragraphs)"). insert-top / plain insert splice right after
+      // the body opening; a paragraph-targeted action still has no anchor.
+      if (outcome.action !== 'insert-top' && outcome.action !== 'insert') {
+        return `target [p${target}] is out of range (document has ${outline.length} paragraphs)`;
+      }
+      const beginBody = lines.findIndex((l) => /^\\begin_body\b/.test(l));
+      let endBody = -1;
+      for (let i = lines.length - 1; i > beginBody; i--) {
+        if (/^\\end_body\b/.test(lines[i] ?? '')) {
+          endBody = i;
+          break;
+        }
+      }
+      if (beginBody < 0 || endBody <= beginBody) {
+        return 'could not locate the document body to splice into (\\begin_body/\\end_body missing)';
+      }
+      lines.splice(beginBody + 1, 0, '', ...bodyLines, '');
+    } else {
+      if (mode === 'empty-body') {
+        return `the direct-write fallback does not support [ACTION: ${outcome.action}] on a non-empty document`;
+      }
+      if (idx < 0 || idx >= outline.length) {
+        return `target [p${target}] is out of range (document has ${outline.length} paragraphs)`;
+      }
+      if (idx >= ranges.length) {
+        return `target [p${target}] is out of range (found ${ranges.length} spliceable paragraphs)`;
+      }
+      const range = ranges[idx]!;
+      if (mode === 'replace') lines.splice(range.start, range.end - range.start + 1, ...bodyLines);
+      else if (mode === 'after') lines.splice(range.end + 1, 0, ...bodyLines);
+      else lines.splice(range.start, 0, ...bodyLines);
+    }
     // From here on the file is modified: if anything fails, restore the
     // original content so the clipboard fallback path (and LyX's buffer)
     // still see a consistent document.
