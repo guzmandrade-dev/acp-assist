@@ -24,8 +24,50 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // against the latest GitHub release by the updater.
 const pkg = JSON.parse(
   fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'),
-) as { version: string };
+) as { version: string; desktopName?: string; description?: string };
 const appVersion = pkg.version;
+
+// AppImage first-run desktop integration: the bundled AppImageKit runtime
+// does not implement --appimage-integrate, so register the .desktop entry
+// and icon ourselves. Only for AppImages (deb/rpm installs get the entry
+// from the package manager); never blocks startup on failure.
+ensureLinuxDesktopEntry();
+
+function ensureLinuxDesktopEntry(): void {
+  if (process.platform !== 'linux' || !app.isPackaged) return;
+  if (!process.execPath.endsWith('.AppImage')) return;
+  const desktopName = pkg.desktopName ?? 'acp-assist-unified';
+  try {
+    const home = app.getPath('home');
+    const appsDir = path.join(home, '.local', 'share', 'applications');
+    const iconDir = path.join(home, '.local', 'share', 'icons', 'hicolor', '256x256', 'apps');
+    const desktopPath = path.join(appsDir, `${desktopName}.desktop`);
+    const iconPath = path.join(iconDir, `${desktopName}.png`);
+    const srcIcon = path.join(__dirname, '..', '..', 'build', 'icon-256.png');
+    const entry = [
+      '[Desktop Entry]',
+      'Type=Application',
+      'Name=ACP Assist',
+      `Exec=${process.execPath} --no-sandbox %U`,
+      'Terminal=false',
+      `Icon=${desktopName}`,
+      // Matches Electron's app_id (desktopName) so taskbars group the
+      // running window with this launcher (KDE Plasma, GNOME Shell).
+      `StartupWMClass=${desktopName}`,
+      `Comment=${pkg.description ?? 'ACP Assist'}`,
+      'Categories=Office;',
+      '',
+    ].join('\n');
+    fs.mkdirSync(appsDir, { recursive: true });
+    fs.writeFileSync(desktopPath, entry, { mode: 0o644 });
+    if (fs.existsSync(srcIcon)) {
+      fs.mkdirSync(iconDir, { recursive: true });
+      fs.copyFileSync(srcIcon, iconPath);
+    }
+  } catch {
+    // Desktop integration is best-effort.
+  }
+}
 
 createElectronMain({
   windowTitle: 'ACP Assist',
