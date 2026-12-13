@@ -170,23 +170,50 @@ export class LyxService {
     const lines = raw.split('\n');
     const ranges = topLevelBlockRanges(lines);
     const idx = action === 'insert-top' ? 0 : target - 1;
-    if (idx < 0 || idx >= ranges.length) {
-      return {
-        ok: false,
-        verified: false,
-        reloaded: false,
-        error: `[p${target}] is out of range (document has ${ranges.length} paragraphs).`,
-      };
-    }
-    const range = ranges[idx]!;
     const bodyLines = input.body.replace(/\r?\n+$/, '').split('\n');
-    let mode: 'replace' | 'after' | 'before';
-    if (action === 'rewrite-at') mode = 'replace';
-    else if (action === 'insert-after') mode = 'after';
-    else mode = 'before';
-    if (mode === 'replace') lines.splice(range.start, range.end - range.start + 1, ...bodyLines);
-    else if (mode === 'after') lines.splice(range.end + 1, 0, ...bodyLines);
-    else lines.splice(range.start, 0, ...bodyLines);
+    if (ranges.length === 0) {
+      // Empty document (same fix as the app, commit 779939d): the body holds
+      // only a truly empty shell, which the splice scan skips, so there is no
+      // [pN] anchor. insert-top splices right after \begin_body; anything
+      // paragraph-targeted still has no anchor.
+      if (action !== 'insert-top') {
+        return {
+          ok: false,
+          verified: false,
+          reloaded: false,
+          error: `[p${target}] is out of range (document has 0 paragraphs).`,
+        };
+      }
+      const beginBody = lines.findIndex((l) => /^\\begin_body\b/.test(l));
+      let endBody = -1;
+      for (let i = lines.length - 1; i > beginBody; i--) {
+        if (/^\\end_body\b/.test(lines[i] ?? '')) {
+          endBody = i;
+          break;
+        }
+      }
+      if (beginBody < 0 || endBody <= beginBody) {
+        return { ok: false, verified: false, reloaded: false, error: 'could not locate the document body to splice into.' };
+      }
+      lines.splice(beginBody + 1, 0, '', ...bodyLines, '');
+    } else {
+      if (idx < 0 || idx >= ranges.length) {
+        return {
+          ok: false,
+          verified: false,
+          reloaded: false,
+          error: `[p${target}] is out of range (document has ${ranges.length} paragraphs).`,
+        };
+      }
+      const range = ranges[idx]!;
+      let mode: 'replace' | 'after' | 'before';
+      if (action === 'rewrite-at') mode = 'replace';
+      else if (action === 'insert-after') mode = 'after';
+      else mode = 'before';
+      if (mode === 'replace') lines.splice(range.start, range.end - range.start + 1, ...bodyLines);
+      else if (mode === 'after') lines.splice(range.end + 1, 0, ...bodyLines);
+      else lines.splice(range.start, 0, ...bodyLines);
+    }
     const originalRaw = raw;
     await fs.writeFile(path, lines.join('\n'), 'utf8');
     // Let the file watcher react first (clean buffer -> silent auto-reload).

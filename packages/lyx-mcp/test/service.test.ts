@@ -116,6 +116,26 @@ describe('LyxService', () => {
     expect(await fs.readFile(file, 'utf8')).toContain('alpha v2');
   });
 
+  it('applyEdit insert-top works on an EMPTY document (no spliceable paragraph)', async () => {
+    // Same case as the app fix (commit 779939d): a fresh file's body holds
+    // only a truly empty shell, which the splice scan skips — insert-top
+    // must splice right after \begin_body instead of erroring.
+    const file = await makeDoc([]);
+    const svc = new LyxService(fakeClient(file) as never);
+    const res = await svc.applyEdit({
+      action: 'insert-top',
+      body: '\\begin_layout Standard\nfresh content\n\\end_layout',
+    });
+    expect(res).toMatchObject({ ok: true, verified: true });
+    expect(await fs.readFile(file, 'utf8')).toContain('fresh content');
+    // paragraph-targeted actions still have no anchor on an empty document:
+    const file2 = await makeDoc([]);
+    const svc2 = new LyxService(fakeClient(file2) as never);
+    const res2 = await svc2.applyEdit({ action: 'rewrite-at', target: 1, body: '\\begin_layout Standard\nx\n\\end_layout' });
+    expect(res2.ok).toBe(false);
+    expect(res2.error).toMatch(/out of range/);
+  });
+
   it('applyEdit restores the file when the target is out of range', async () => {
     const file = await makeDoc(['alpha']);
     const svc = new LyxService(fakeClient(file) as never);
