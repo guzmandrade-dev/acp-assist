@@ -23,7 +23,9 @@ createStandaloneServer({
     createServer({
       publicDir: paths.publicDir,
       assetsDir: paths.assetsDir,
-      clipboard: createNativeClipboard(),
+      clipboard: createNativeClipboard({
+        settingsFile: path.join(paths.settingsDir, 'agent-settings.json'),
+      }),
       panelConfig: PANEL_CONFIG,
       historyDir: paths.historyDir,
       attachmentsDir: paths.attachmentsDir,

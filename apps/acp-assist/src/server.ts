@@ -147,7 +147,9 @@ export function createServer(options: UnifiedServerOptions): express.Express {
     LYX_PANEL_CONFIG,
     createLyxServer({
       panelConfig: LYX_PANEL_CONFIG,
-      clipboard: createNativeClipboard(),
+      clipboard: createNativeClipboard({
+        settingsFile: path.join(userDataDir, 'agent-settings.json'),
+      }),
       historyDir: path.join(historyRoot, 'lyx'),
       attachmentsDir: options.attachmentsDir,
       logDir: options.logDir,

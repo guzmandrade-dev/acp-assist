@@ -46,7 +46,7 @@ import { renderChips } from './attachments.js';
  * The feedback line under an assistant reply: what was applied where
  * ("Inserted after [p5] · Undo edit"), an error, or the stopped note.
  */
-export function renderFeedback(msgDiv, { applied, target, target2, address, module, cancelled, error, tagNote }) {
+export function renderFeedback(msgDiv, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote }) {
   const feedback = document.createElement('div');
   let prefix = '';
   let undoLabel = 'Undo edit';
@@ -124,6 +124,11 @@ export function renderFeedback(msgDiv, { applied, target, target2, address, modu
   // "[AACTION:") so the edit still applies; tell the user it happened.
   if (tagNote) {
     prefix += ` — action tag auto-corrected from “${tagNote}”`;
+  }
+  // Extra server note on an applied edit (e.g. the file-write fallback
+  // landed on disk but the editor's reload is still pending).
+  if (appliedNote) {
+    prefix += ` — ${appliedNote}`;
   }
 
   feedback.appendChild(document.createTextNode(prefix));
@@ -234,6 +239,7 @@ async function streamMessageInner(message) {
   let buffer = '';
   let full = '';
   let applied = null;
+  let appliedNote = null;
   let target = null;
   let target2 = null;
   let address = null;
@@ -326,6 +332,7 @@ async function streamMessageInner(message) {
           updateContextUsage(payload.usage);
         } else if (payload.applied) {
           applied = payload.applied;
+          appliedNote = payload.note ?? null;
           target = payload.target ?? null;
           target2 = payload.target2 ?? null;
           address = payload.address ?? null;
@@ -342,7 +349,7 @@ async function streamMessageInner(message) {
           div._applied = applied;
           textDiv.innerHTML =
             renderAssistantText(full, applied) || (started ? '' : '<p>(no response)</p>');
-          renderFeedback(div, { applied, target, target2, address, module, cancelled, error, tagNote });
+          renderFeedback(div, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote });
           streamSteps.push({ div, textDiv, text: full, applied, target, target2, address, module, error, cancelled, tagNote });
           const next = addMessage('assistant', '');
           div = next.div;
@@ -416,7 +423,7 @@ async function streamMessageInner(message) {
     streamSteps.length > 0 && (applied === null || applied === 'none')
     && !cancelled && !error && !tagNote;
   if (!summaryContinuation) {
-    renderFeedback(div, { applied, target, target2, address, module, cancelled, error, tagNote });
+    renderFeedback(div, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote });
   }
   if (stopReason) {
     const appliedCount = streamSteps.filter((s) => s.applied && s.applied !== 'none').length + (applied && applied !== 'none' ? 1 : 0);

@@ -23,14 +23,25 @@ import type { RawClipboard } from './lyx-clipboard.js';
 
 const LYX_FORMAT = 'application/x-lyx';
 
-export function createNativeClipboard(): RawClipboard {
+export type ClipboardTransport = 'auto' | 'wayland' | 'x11';
+
+export interface NativeClipboardOptions {
+  /**
+   * Path of the persisted agent-settings.json. When given, the Linux
+   * adapter reads `clipboardTransport` from it on every operation, so a
+   * panel change applies without an app restart. Absent = 'auto'.
+   */
+  settingsFile?: string;
+}
+
+export function createNativeClipboard(options?: NativeClipboardOptions): RawClipboard {
   switch (process.platform) {
     case 'win32':
       return windowsClipboard();
     case 'darwin':
       return macosClipboard();
     case 'linux':
-      return linuxClipboard();
+      return linuxClipboard(options?.settingsFile);
     default:
       throw new Error(`No native clipboard adapter for ${process.platform}`);
   }
@@ -344,40 +355,61 @@ function toolAvailable(name: string): boolean {
 }
 
 /**
- * Pick the clipboard tool for this session, falling back to whichever of
- * wl-copy/xclip is actually installed (wl-copy on Wayland, xclip via
- * XWayland on X11; a session may have only one of them).
+ * Read the persisted clipboardTransport setting ('auto' when unset or the
+ * file is unreadable). Read fresh on every call: the panel persists the
+ * setting server-side and the app must honor it without a restart.
  */
-function pickLinuxTool(): 'wl-copy' | 'xclip' {
+export function readTransport(settingsFile: string | undefined): ClipboardTransport {
+  if (!settingsFile) return 'auto';
+  try {
+    const raw = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+    const t = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).clipboardTransport : null;
+    return t === 'wayland' || t === 'x11' ? t : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+/**
+ * Resolve the primary + alternate clipboard tools for the CURRENT
+ * transport setting. 'auto' falls back to whichever of wl-copy/xclip is
+ * installed (wl-copy on Wayland, xclip via XWayland on X11) and dual-writes
+ * when both exist; 'wayland'/'x11' force a single transport (no dual write,
+ * no alternate — the user asked for exactly one).
+ */
+function resolveLinuxTools(settingsFile: string | undefined): { tool: string; otherTool: string | null } {
+  const transport = readTransport(settingsFile);
+  if (transport === 'wayland') return { tool: 'wl-copy', otherTool: null };
+  if (transport === 'x11') return { tool: 'xclip', otherTool: null };
   const waylandFirst = isWayland();
   const pref = waylandFirst ? 'wl-copy' : 'xclip';
   const alt = waylandFirst ? 'xclip' : 'wl-copy';
-  if (toolAvailable(pref)) return pref;
-  if (toolAvailable(alt)) return alt;
-  return pref; // let spawn fail with a clear ENOENT the caller can report
+  const tool = toolAvailable(pref) ? pref : toolAvailable(alt) ? alt : pref; // let spawn fail with a clear ENOENT
+  const otherTool =
+    toolAvailable('wl-copy') && toolAvailable('xclip') ? (tool === 'wl-copy' ? 'xclip' : 'wl-copy') : null;
+  return { tool, otherTool };
 }
 
-function linuxClipboard(): RawClipboard {
-  const tool = pickLinuxTool();
-  if (tool === 'wl-copy' && !toolAvailable('xclip')) {
-    // KDE's klipper re-owns Wayland selections that carry text and strips
-    // unknown MIME types (live-observed 2026-12), and LyX 2.5.3 does not pick
-    // up a wl-copy selection offering ONLY application/x-lyx — pastes can
-    // land empty. No alternate transport installed: say so once.
-    console.warn(
-      '[clipboard] Wayland-only clipboard (wl-copy, no xclip): if pastes land empty in LyX, ' +
-        'disable klipper clipboard sync (System Settings > Clipboard) or install xclip and run LyX via X11.',
-    );
-  }
-  // Write to BOTH clipboard transports when both tools exist: a Qt app on a
-  // mixed Wayland/X11 session may read either the Wayland or the XWayland
-  // selection, and wl-copy/xclip each own only their own. Live-observed
-  // 2026-12 (KDE Wayland): a wl-copy selection offering ONLY
-  // application/x-lyx was not picked up by LyX's paste (empty paragraphs);
-  // mirroring the payload onto the X11 clipboard as well fixed the paste.
-  const otherTool: string | null =
-    toolAvailable('wl-copy') && toolAvailable('xclip') ? (tool === 'wl-copy' ? 'xclip' : 'wl-copy') : null;
-  const toolLabel = tool === 'wl-copy' ? 'wl-clipboard' : 'xclip';
+function linuxClipboard(settingsFile?: string): RawClipboard {
+  // Resolved per operation (see resolveLinuxTools) so a settings change
+  // applies without restarting the app.
+  let warnedWaylandOnly = false;
+  const currentTools = () => {
+    const { tool, otherTool } = resolveLinuxTools(settingsFile);
+    if (tool === 'wl-copy' && !otherTool && !warnedWaylandOnly) {
+      warnedWaylandOnly = true;
+      // KDE's klipper re-owns Wayland selections that carry text and strips
+      // unknown MIME types (live-observed 2026-12), and Qt6 on native Wayland
+      // does not expose a selection offering ONLY application/x-lyx to apps
+      // (live-verified 2026-12-12) — pastes can land empty. Say so once.
+      console.warn(
+        '[clipboard] Wayland-only clipboard (wl-copy, no xclip): if pastes land empty in LyX, ' +
+          'set the clipboard transport to X11 in the agent settings (needs xclip and LyX via XWayland), ' +
+          'or rely on the direct file-write fallback.',
+      );
+    }
+    return { tool, otherTool };
+  };
   /** Run a clipboard tool that daemonizes; fail loudly on a non-zero exit. */
   const runCheckedWith = async (
     t: string,
@@ -393,8 +425,8 @@ function linuxClipboard(): RawClipboard {
       const msg = e instanceof Error ? e.message : String(e);
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new Error(
-          `Clipboard tool "${t}" is not installed; install ${toolLabel} ` +
-            '(Wayland: wl-clipboard, X11: xclip) and try again.',
+          `Clipboard tool "${t}" is not installed; install ` +
+            (t === 'wl-copy' ? 'wl-clipboard (Wayland)' : 'xclip (X11)') + ' and try again.',
         );
       }
       throw new Error(`${t} failed: ${msg.slice(0, 300)}`);
@@ -404,15 +436,15 @@ function linuxClipboard(): RawClipboard {
     }
     return r;
   };
-  const runChecked = (args: string[], input?: string) => runCheckedWith(tool, args, input);
   return {
     async hasFormat(format) {
       return (await this.readFormat(format)) !== null;
     },
     async readFormat(format) {
+      const { tool: t } = currentTools();
       // wl-paste / xclip both list and output by target type.
       const cmd =
-        tool === 'wl-copy'
+        t === 'wl-copy'
           ? runProcess('wl-paste', ['--type', format])
           : runProcess('xclip', ['-selection', 'clipboard', '-o', '-t', format]);
       try {
@@ -428,6 +460,8 @@ function linuxClipboard(): RawClipboard {
       // the platform tool (it serves the clipboard from a forked process).
       // wl-copy/xclip can only offer ONE MIME type per invocation, so the
       // text/plain flavor is dropped when an x-lyx payload is present.
+      const { tool, otherTool } = currentTools();
+      const runChecked = (args: string[], input?: string) => runCheckedWith(tool, args, input);
       const lyx = formats[LYX_FORMAT];
       const text = formats['text/plain'];
       const writeWith = async (t: string, args: string[], input: string) => {
@@ -452,8 +486,9 @@ function linuxClipboard(): RawClipboard {
       }
     },
     async readText() {
+      const { tool: t } = currentTools();
       const r =
-        tool === 'wl-copy'
+        t === 'wl-copy'
           ? await runProcess('wl-paste', ['--no-newline'])
           : await runProcess('xclip', ['-selection', 'clipboard', '-o']);
       return r.code === 0 ? r.stdout : '';
@@ -461,17 +496,20 @@ function linuxClipboard(): RawClipboard {
     async writeText(text) {
       // Same mechanism as clear(): replace the selection with the text
       // (empty text empties the clipboard).
-      const args = tool === 'wl-copy' ? [] : ['-selection', 'clipboard'];
-      await runChecked(args, text);
+      const { tool: t } = currentTools();
+      const args = t === 'wl-copy' ? [] : ['-selection', 'clipboard'];
+      await runCheckedWith(t, args, text);
     },
     async clear() {
       // wl-copy has a dedicated --clear; xclip replaces the selection with
       // whatever is piped in, so empty stdin empties the clipboard.
-      if (tool === 'wl-copy') await runChecked(['--clear']);
-      else await runChecked(['-selection', 'clipboard'], '');
+      const { tool: t } = currentTools();
+      if (t === 'wl-copy') await runCheckedWith(t, ['--clear']);
+      else await runCheckedWith(t, ['-selection', 'clipboard'], '');
     },
     async writeAlternate(formats) {
       // Retry path for an empty paste: write via the OTHER transport only.
+      const { otherTool } = currentTools();
       if (!otherTool) return false;
       const lyx = formats[LYX_FORMAT];
       if (typeof lyx === 'string' || !lyx) return false;

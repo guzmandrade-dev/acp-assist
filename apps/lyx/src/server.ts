@@ -953,11 +953,14 @@ function createLyxBackend(
     session: CompanionSession<LyxState>,
     outcome: ActionOutcome,
     header: string,
-  ): Promise<string | null> {
+  ): Promise<{ error: string | null; reloadBlocked: boolean }> {
     try {
       return await applyViaFileWriteInner(session, outcome, header);
     } catch (e) {
-      return `direct-write fallback error: ${e instanceof Error ? e.message : String(e)}`;
+      return {
+        error: `direct-write fallback error: ${e instanceof Error ? e.message : String(e)}`,
+        reloadBlocked: false,
+      };
     }
   }
 
@@ -965,10 +968,11 @@ function createLyxBackend(
     session: CompanionSession<LyxState>,
     outcome: ActionOutcome,
     header: string,
-  ): Promise<string | null> {
+  ): Promise<{ error: string | null; reloadBlocked: boolean }> {
+    const fail = (error: string) => ({ error, reloadBlocked: false });
     const filePath = session.state.documentPath;
-    if (!filePath) return 'no saved document to rewrite';
-    if (!outcome.body) return 'no body to apply';
+    if (!filePath) return fail('no saved document to rewrite');
+    if (!outcome.body) return fail('no body to apply');
     const target = outcome.target ?? 0;
     let mode: 'replace' | 'after' | 'before' | 'empty-body';
     switch (outcome.action) {
@@ -991,7 +995,7 @@ function createLyxBackend(
         mode = 'empty-body';
         break;
       default:
-        return `the direct-write fallback does not support [ACTION: ${outcome.action}]`;
+        return fail(`the direct-write fallback does not support [ACTION: ${outcome.action}]`);
     }
     const snap = await readDocumentSnapshot(session);
     const outline = snap.ctx.outline;
@@ -1012,7 +1016,7 @@ function createLyxBackend(
       // has 0 paragraphs)"). insert-top / plain insert splice right after
       // the body opening; a paragraph-targeted action still has no anchor.
       if (outcome.action !== 'insert-top' && outcome.action !== 'insert') {
-        return `target [p${target}] is out of range (document has ${outline.length} paragraphs)`;
+        return fail(`target [p${target}] is out of range (document has ${outline.length} paragraphs)`);
       }
       const beginBody = lines.findIndex((l) => /^\\begin_body\b/.test(l));
       let endBody = -1;
@@ -1023,18 +1027,18 @@ function createLyxBackend(
         }
       }
       if (beginBody < 0 || endBody <= beginBody) {
-        return 'could not locate the document body to splice into (\\begin_body/\\end_body missing)';
+        return fail('could not locate the document body to splice into (\\begin_body/\\end_body missing)');
       }
       lines.splice(beginBody + 1, 0, '', ...bodyLines, '');
     } else {
       if (mode === 'empty-body') {
-        return `the direct-write fallback does not support [ACTION: ${outcome.action}] on a non-empty document`;
+        return fail(`the direct-write fallback does not support [ACTION: ${outcome.action}] on a non-empty document`);
       }
       if (idx < 0 || idx >= outline.length) {
-        return `target [p${target}] is out of range (document has ${outline.length} paragraphs)`;
+        return fail(`target [p${target}] is out of range (document has ${outline.length} paragraphs)`);
       }
       if (idx >= ranges.length) {
-        return `target [p${target}] is out of range (found ${ranges.length} spliceable paragraphs)`;
+        return fail(`target [p${target}] is out of range (found ${ranges.length} spliceable paragraphs)`);
       }
       const range = ranges[idx]!;
       if (mode === 'replace') lines.splice(range.start, range.end - range.start + 1, ...bodyLines);
@@ -1070,7 +1074,7 @@ function createLyxBackend(
             const m = await fs.stat(filePath).then((st) => st.mtimeMs).catch(() => 0);
             session.state.pendingExternalWrite = { path: filePath, mtimeMs: m };
           }
-          return null;
+          return { error: null, reloadBlocked: !reloadedOk };
         }
       }
       logError(
@@ -1697,18 +1701,23 @@ function createLyxBackend(
             outcome.action === 'insert-top')
         ) {
           const fbHeader = (await currentHeader(session)) ?? FALLBACK_HEADER;
-          const fileErr = await applyViaFileWrite(session, outcome, fbHeader);
-          if (!fileErr) {
+          const fb = await applyViaFileWrite(session, outcome, fbHeader);
+          if (!fb.error) {
             return {
               ok: true,
               description:
                 describeAction(outcome) +
-                ' (targeting clipboard was busy; applied by direct file write + reload)',
+                (fb.reloadBlocked
+                  ? ' (targeting clipboard was busy; applied by direct file write — reload pending in LyX)'
+                  : ' (targeting clipboard was busy; applied by direct file write + reload)'),
+              note: fb.reloadBlocked
+                ? 'The edit is saved in the file; reload the document in LyX (Document ▸ Reload) to see it.'
+                : undefined,
               target,
               target2: outcome.target2,
             };
           }
-          return fail(positionError + ' The direct file-write fallback also failed: ' + fileErr);
+          return fail(positionError + ' The direct file-write fallback also failed: ' + fb.error);
         }
         return fail(positionError);
       }
@@ -1764,14 +1773,21 @@ function createLyxBackend(
           // No alternate clipboard transport helped (or none exists, e.g.
           // Wayland without xclip): apply the edit by rewriting the document
           // file directly and having LyX reload it — the clipboard is not
-          // involved at all.
-          const fileErr = await applyViaFileWrite(session, outcome, header);
-          if (!fileErr) {
+          // involved at all. (A pipe `file-insert` LFUN exists but CRASHES
+          // LyX 2.5.3 over the server pipe — Undo.cpp:307 assertion,
+          // live-verified 2026-12-12 — so it must not be dispatched.)
+          const fb = await applyViaFileWrite(session, outcome, header);
+          if (!fb.error) {
             return {
               ok: true,
               description:
                 describeAction(outcome) +
-                ' (clipboard paste delivered nothing; applied by direct file write + reload)',
+                (fb.reloadBlocked
+                  ? ' (clipboard paste delivered nothing; applied by direct file write — reload pending in LyX)'
+                  : ' (clipboard paste delivered nothing; applied by direct file write + reload)'),
+              note: fb.reloadBlocked
+                ? 'The edit is saved in the file; reload the document in LyX (Document ▸ Reload) to see it.'
+                : undefined,
               target,
               target2: outcome.target2,
             };
@@ -1779,7 +1795,7 @@ function createLyxBackend(
           return fail(
             verr +
               ' The paste channel delivered nothing to LyX, and the direct file-write fallback failed: ' +
-              fileErr +
+              fb.error +
               ' On KDE Wayland the empty paste happens when the clipboard manager strips the custom MIME ' +
               'type: disable klipper clipboard sync (System Settings > Clipboard) or run LyX under X11 ' +
               'with xclip installed.',
@@ -1812,6 +1828,7 @@ function createLyxBackend(
             ...(outcome.target2 !== null && outcome.target2 !== undefined
               ? { target2: outcome.target2 }
               : {}),
+            ...(ctx.applied?.note ? { note: ctx.applied.note } : {}),
             ...stepField,
           };
         }

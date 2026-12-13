@@ -29,6 +29,8 @@ import {
   autoContinueEl,
   keepAwakeEl,
   keepAwakeRow,
+  clipboardTransportEl,
+  clipboardTransportRow,
   reviewBtn,
   openViewerBtn,
 } from './state.js';
@@ -235,6 +237,13 @@ function start() {
   // preload bridge); in the standalone browser host the row stays hidden.
   if (keepAwakeRow && typeof window.electron?.keepAwake === 'function') {
     keepAwakeRow.hidden = false;
+  }
+  // Clipboard transport picker: LyX-on-Linux only (CONFIG.hasClipboardTransport).
+  if (clipboardTransportRow && CONFIG.hasClipboardTransport) {
+    clipboardTransportRow.hidden = false;
+  }
+  if (clipboardTransportEl) {
+    clipboardTransportEl.addEventListener('change', () => saveSettings());
   }
   if (keepAwakeEl) {
     keepAwakeEl.addEventListener('change', () => {

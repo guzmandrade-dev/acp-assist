@@ -11,6 +11,7 @@ export const PANEL_CONFIG: PanelConfig = {
   cursorTerm: 'layout',
   hasSaveConsent: true,
   hasInstallFlow: false,
+  hasClipboardTransport: true,
   // NEVER refresh the selection on composer interaction: the selection
   // read dispatches a `copy` LFUN that clobbers the user's clipboard.
   composerRefreshSelection: false,

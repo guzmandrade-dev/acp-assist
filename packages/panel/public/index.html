@@ -74,6 +74,14 @@
         <div class="settings-row" id="auto-continue-row">
           <label class="settings-check" for="auto-continue"><input id="auto-continue" type="checkbox" /> <small>Auto-continue up to the hard cap of 50 edits without asking (token-heavy on long documents)</small></label>
         </div>
+        <div class="settings-row" id="clipboard-transport-row" hidden>
+          <label class="settings-check" for="clipboard-transport"><small>Clipboard transport (Linux)</small>
+            <select id="clipboard-transport">
+              <option value="auto">Auto (Wayland + X11)</option>
+              <option value="wayland">Wayland only (wl-copy)</option>
+              <option value="x11">X11 only (xclip)</option>
+            </select></label>
+        </div>
         <div class="settings-row" id="app-version-row" hidden>
           <small id="app-version"></small>
           <button id="check-update" class="link-btn" type="button" hidden>Check for updates</button>

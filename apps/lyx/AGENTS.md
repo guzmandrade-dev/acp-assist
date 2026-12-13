@@ -474,6 +474,54 @@ selection is empty. Useful as a cheap selection probe before `copy`.
   saved document?" modal LyX shows after the file write is expected — the
   buffer-external-modification-clear + buffer-reload pair handles it.
 
+## Native Wayland clipboard: root causes + what shipped (live-verified 2026-12-12, Fedora 45 / GNOME, Qt6 LyX 2.5.3)
+
+Same failure shape as the Windows deaf pipe, different layer: on native Wayland
+the pipe works, but the rich `application/x-lyx` paste can never land.
+
+- **Qt6 on Wayland hides custom-MIME-only selections from apps.** Live probe:
+  `wl-copy -t application/x-lyx` owns the selection (`wl-paste --list-types`
+  shows it), but a Qt6 app on `QT_QPA_PLATFORM=wayland` reads
+  `mimeData().formats() == []` — Qt only requests its known text types, so a
+  selection offering ONLY `application/x-lyx` is invisible to LyX's `paste`
+  (paste replies success / "Command disabled", buffer unchanged).
+- **wl-clipboard 2.3.0 can serve only ONE MIME type per selection** (two `-t`
+  flags: last wins), so the payload cannot be offered alongside `text/plain`
+  with wl-copy. No xclip/xsel/copyq/cliphist on the test machine either.
+- LyX 2.5.3 here links Qt6 and runs NATIVE Wayland on a Wayland session (both
+  `libqwayland.so`/`libqxcb.so` Qt6 plugins installed; Qt6 picks wayland when
+  WAYLAND_DISPLAY is set). So on this setup the clipboard paste always lands
+  empty and every rich edit goes through the direct file-write fallback
+  (splice + `buffer-external-modification-clear` + `buffer-reload`, verified
+  from disk). If LyX's "changed on disk" banner blocks the LFUN queue, the
+  reload never executes: the buffer stays stale (empty editor) while the file
+  on disk is correct, and a later LyX-side save of the stale buffer prompts
+  "overwrite?" — answer RELOAD, never overwrite. The app now reports this:
+  the applied SSE frame carries a `note` ("The edit is saved in the file;
+  reload the document in LyX…") rendered in the panel's feedback line
+  (`reloadBlocked` from `applyViaFileWrite`; `pendingExternalWrite` still
+  guards app-driven saves against clobbering).
+- **Remedy for true no-reload paste: XWayland is NOT deprecated for apps**
+  (only X11 login sessions are). Run LyX with `QT_QPA_PLATFORM=xcb` and install
+  `xclip` — the X11 selection carries custom MIME types natively and XWayland
+  bridges it into the Wayland session; works on GNOME and KDE alike. New agent
+  setting `clipboardTransport` (`auto`/`wayland`/`x11`, persisted in
+  agent-settings.json, read LIVE per clipboard op by
+  `createNativeClipboard({ settingsFile })`) picks the transport: `auto`
+  dual-writes wl-copy+xclip when both exist, `wayland`/`x11` force one.
+  Panel picker shown for the LyX app only (`hasClipboardTransport`).
+- **`file-insert <FILE>` LFUN CRASHES LyX 2.5.3 over the server pipe** —
+  `ASSERTION false VIOLATED IN Undo.cpp:307` via `BufferView::insertLyXFile`
+  (live-probed 2026-12-12 on a scratch instance with its own `\serverpipe`,
+  with and without `ignorelang`; `self-insert` works fine). NEVER dispatch
+  `file-insert` from the app. (It looked like the pipe-native clipboard-free
+  rich insert for native Wayland; it is not usable.)
+- The MCP variant (`packages/lyx-mcp`) is FILE-FIRST — "the clipboard is never
+  involved" in its applyEdit — so the Wayland clipboard limitation does NOT
+  apply to it; it shares only the empty-document splice bug (fixed there too,
+  same \begin_body splice as commit 779939d) and the reload-banner caveat
+  (its result carries a `reloaded` flag; verify is from disk).
+
 ## Write-path order: clipboard-first, file-write as fallback (2026-12-08)
 
 The 2026-12-08 redesign made file-first the PRIMARY path; reverted the same

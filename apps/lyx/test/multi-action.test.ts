@@ -845,6 +845,11 @@ describe('multi-action runs over the message stream', () => {
     const frames = await readSse(res);
     expect(frames.filter((f) => typeof f.applied === 'string')).toHaveLength(2);
     expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    // The reload was blocked, so each applied frame must carry the
+    // "reload the document in the editor" note (live-reported 2026-12-12:
+    // the panel claimed success while the editor still showed the old buffer).
+    const appliedFrames = frames.filter((f) => typeof f.applied === 'string');
+    expect(appliedFrames.every((f) => typeof f.note === 'string' && f.note.includes('reload the document in LyX'))).toBe(true);
     // Both edits are on disk — the second step's save did not clobber the first:
     const onDisk = await fs.readFile(harness.doc.file, 'utf8');
     expect(onDisk).toContain('first body rewritten');

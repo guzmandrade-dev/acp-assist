@@ -127,6 +127,9 @@ export interface AppliedResult {
   target?: number | null;
   /** LyX merge/move second target. */
   target2?: number | null;
+  /** Optional extra user-facing note sent with the {"applied"} frame
+   * (e.g. "edit is on disk; reload the document in the editor to see it"). */
+  note?: string;
 }
 
 /** One step's backend data (document read, context, selection, adapter). */

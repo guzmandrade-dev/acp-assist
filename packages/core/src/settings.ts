@@ -91,6 +91,9 @@ export function readAgentSettingsBody(body: unknown): Partial<AgentSettings> {
   }
   if (typeof b.showFullHistory === 'boolean') out.showFullHistory = b.showFullHistory;
   if (typeof b.keepAwakeWhileBusy === 'boolean') out.keepAwakeWhileBusy = b.keepAwakeWhileBusy;
+  if (b.clipboardTransport === 'auto' || b.clipboardTransport === 'wayland' || b.clipboardTransport === 'x11') {
+    out.clipboardTransport = b.clipboardTransport;
+  }
   if (typeof b.autoContinueEdits === 'boolean') out.autoContinueEdits = b.autoContinueEdits;
   const maxActions = normalizeMaxActionsPerMessage(b.maxActionsPerMessage);
   if (maxActions !== undefined) out.maxActionsPerMessage = maxActions;

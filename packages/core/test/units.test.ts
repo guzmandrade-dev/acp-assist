@@ -78,6 +78,14 @@ describe('readAgentSettingsBody', () => {
     expect(readAgentSettingsBody({ keepAwakeWhileBusy: 'yes' })).toEqual({});
   });
 
+  it('passes through clipboardTransport only when auto/wayland/x11', () => {
+    expect(readAgentSettingsBody({ clipboardTransport: 'wayland' })).toEqual({ clipboardTransport: 'wayland' });
+    expect(readAgentSettingsBody({ clipboardTransport: 'x11' })).toEqual({ clipboardTransport: 'x11' });
+    expect(readAgentSettingsBody({ clipboardTransport: 'auto' })).toEqual({ clipboardTransport: 'auto' });
+    expect(readAgentSettingsBody({ clipboardTransport: 'bogus' })).toEqual({});
+    expect(readAgentSettingsBody({})).toEqual({});
+  });
+
   it('returns an empty object for garbage input', () => {
     expect(readAgentSettingsBody(null)).toEqual({});
     expect(readAgentSettingsBody('nope')).toEqual({});

@@ -64,6 +64,17 @@ export interface AgentSettings {
    * Default false.
    */
   keepAwakeWhileBusy?: boolean;
+  /**
+   * Linux clipboard transport used for the rich `application/x-lyx` paste
+   * (LyX app only). 'auto' (default) writes to both Wayland (wl-copy) and
+   * X11 (xclip) when both are installed, preferring the session's native
+   * one; 'wayland' / 'x11' force a single transport. Matters when LyX
+   * runs under XWayland (reads the X11 selection — needs 'x11'/xclip) or
+   * native Wayland (reads the Wayland selection — 'wayland'/wl-copy; note
+   * Qt6-Wayland hides selections offering only a custom MIME type, so the
+   * file-write fallback may still be needed there). Absent = 'auto'.
+   */
+  clipboardTransport?: 'auto' | 'wayland' | 'x11';
 }
 
 /**

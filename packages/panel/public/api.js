@@ -2,7 +2,7 @@
 
 // API client + agent settings persistence.
 
-import { autoContinueEl, cmdEl, keepAwakeEl, maxActionsEl, showFullHistoryEl, state } from './state.js';
+import { autoContinueEl, clipboardTransportEl, cmdEl, keepAwakeEl, maxActionsEl, showFullHistoryEl, state } from './state.js';
 
 /** Persist only the target-app choice (PUT merges server-side). */
 export function saveTargetApp(targetApp) {
@@ -75,6 +75,9 @@ export async function loadSettings() {
       if (autoContinueEl) autoContinueEl.checked = s.autoContinueEdits;
     }
     if (typeof s.targetApp === 'string') state.targetApp = s.targetApp;
+    if ((s.clipboardTransport === 'auto' || s.clipboardTransport === 'wayland' || s.clipboardTransport === 'x11') && clipboardTransportEl) {
+      clipboardTransportEl.value = s.clipboardTransport;
+    }
   } catch {
     /* keep the HTML defaults */
   }
@@ -92,6 +95,9 @@ export function saveSettings() {
     keepAwakeWhileBusy: keepAwakeEl ? keepAwakeEl.checked : state.keepAwakeWhileBusy,
     autoContinueEdits: autoContinueEl ? autoContinueEl.checked : state.autoContinueEdits,
     ...(state.targetApp ? { targetApp: state.targetApp } : {}),
+    ...(clipboardTransportEl
+      ? { clipboardTransport: clipboardTransportEl.value }
+      : {}),
     ...(Number.isFinite(maxActions) && maxActions > 0
       ? { maxActionsPerMessage: maxActions }
       : {}),
