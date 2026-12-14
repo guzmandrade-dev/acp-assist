@@ -235,6 +235,24 @@ describe('conversation archive / list / promote', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
+  it('archiveHistory never clobbers an existing archive (same-ms stamp collision)', async () => {
+    // Regression: the archive stamp has ms precision, so two archives in the
+    // same millisecond used to get the SAME name and the second rename
+    // destroyed the first (flaked under parallel CI load in the promote test).
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'core-hist-'));
+    await saveHistory(dir, 'doc-a', turns('0'));
+    const a1 = await archiveHistory(dir, 'doc-a');
+    await saveHistory(dir, 'doc-a', turns('1'));
+    const a2 = await archiveHistory(dir, 'doc-a');
+    expect(a1).not.toBeNull();
+    expect(a2).not.toBeNull();
+    expect(a1).not.toBe(a2);
+    // Both archives still exist with their own content.
+    expect(JSON.parse(await fs.readFile(path.join(dir, a1!), 'utf8')).turns[0].content).toBe('question 0');
+    expect(JSON.parse(await fs.readFile(path.join(dir, a2!), 'utf8')).turns[0].content).toBe('question 1');
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
   it('archiveHistory returns null when nothing is persisted', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'core-hist-'));
     expect(await archiveHistory(dir, 'doc-a')).toBeNull();

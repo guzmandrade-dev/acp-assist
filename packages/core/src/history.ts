@@ -183,9 +183,26 @@ export async function archiveHistory(dir: string, key: string): Promise<string |
   } catch {
     return null;
   }
-  const archived = path.join(dir, `${historyHash(key)}.${archiveStamp()}.json`);
+  // The stamp has ms precision; two archives in the same millisecond (seen
+  // under parallel test/CI load) would collide and the second rename would
+  // clobber the first archive. Make the name unique instead.
+  const hash = historyHash(key);
+  const stamp = archiveStamp();
+  let archived = path.join(dir, `${hash}.${stamp}.json`);
+  for (let n = 2; await fileExists(archived); n++) {
+    archived = path.join(dir, `${hash}.${stamp}-${n}.json`);
+  }
   await fs.rename(active, archived);
   return path.basename(archived);
+}
+
+async function fileExists(p: string): Promise<boolean> {
+  try {
+    await fs.access(p);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
