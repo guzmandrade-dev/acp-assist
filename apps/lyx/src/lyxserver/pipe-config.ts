@@ -139,10 +139,42 @@ export function discoverLyxEnvironment(options?: {
     if (newest) return { pipeBase: defaultBase, userDir: path.join(appData, newest) };
   }
 
-  // Unix layout: ~/.lyx/preferences.
-  const unixUserDir = path.join(home, '.lyx');
-  const unixPipe = readPreferencesServerPipe(unixUserDir);
-  if (unixPipe !== null) return { pipeBase: unixPipe, userDir: unixUserDir };
+  // Unix layout: ~/.lyx/preferences — or a VERSIONED userdir ~/.lyx2.6/
+  // (newer LyX builds may use one; the pipe then lives at <userdir>/lyxpipe).
+  // Live-found 2026-12-12: a patched LyX 2.6 used ~/.lyx2.6 and the app could
+  // not connect because only ~/.lyx was probed. Candidates are checked
+  // newest-version-first; a userdir whose pipe file actually EXISTS wins over
+  // a stale \serverpipe pref in an older userdir (only the running instance
+  // creates the pipe).
+  let unixCandidates: { name: string; m: RegExpExecArray }[] = [];
+  try {
+    unixCandidates = fs
+      .readdirSync(home)
+      .map((name) => ({ name, m: /^\.lyx(\d+(?:\.\d+)*)?$/.exec(name) }))
+      .filter((e): e is { name: string; m: RegExpExecArray } => e.m !== null)
+      .sort((a, b) => compareVersionsDesc(a.m[1] ?? '0', b.m[1] ?? '0'));
+  } catch {
+    /* home unreadable: fall through to the default */
+  }
+  let firstPref: { pipeBase: string; userDir: string } | null = null;
+  for (const dir of unixCandidates) {
+    const userDir = path.join(home, dir.name);
+    const serverPipe = readPreferencesServerPipe(userDir);
+    if (serverPipe !== null) {
+      if (fs.existsSync(`${serverPipe}.in`)) return { pipeBase: serverPipe, userDir };
+      firstPref ??= { pipeBase: serverPipe, userDir };
+      continue;
+    }
+    // Default pipe location inside the userdir: LyX <= 2.5 used
+    // <userdir>/lyxpipe, LyX 2.6+ uses <userdir>/.lyxpipe (see the comment in
+    // LyX's src/Server.cpp) — check both.
+    for (const base of ['.lyxpipe', 'lyxpipe']) {
+      if (fs.existsSync(path.join(userDir, `${base}.in`))) {
+        return { pipeBase: path.join(userDir, base), userDir };
+      }
+    }
+  }
+  if (firstPref) return firstPref;
 
   return { pipeBase: defaultBase, userDir: null };
 }

@@ -130,4 +130,64 @@ describe('discoverLyxEnvironment', () => {
     else expect(env.pipeBase).toBe(`${bogus}/.lyx/lyxpipe`);
     expect(env.userDir).toBeNull();
   });
+
+  it.runIf(process.platform !== 'win32')('Unix: finds the pipe in a versioned userdir (~/.lyx2.6)', () => {
+    // Live-found 2026-12-12: a patched LyX 2.6 uses ~/.lyx2.6 as its userdir,
+    // so the pipe is ~/.lyx2.6/lyxpipe.in — only ~/.lyx was probed before.
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lyx-home-test-'));
+    try {
+      fs.mkdirSync(path.join(home, '.lyx')); // old userdir, no pipe, no pref
+      fs.mkdirSync(path.join(home, '.lyx2.6'));
+      // Only the RUNNING instance creates the pipe FIFOs. LyX 2.6+ defaults
+      // to <userdir>/.lyxpipe (dotted, see src/Server.cpp), older to lyxpipe:
+      fs.writeFileSync(path.join(home, '.lyx2.6', '.lyxpipe.in'), '');
+      fs.writeFileSync(path.join(home, '.lyx2.6', '.lyxpipe.out'), '');
+      const env = discoverLyxEnvironment({ homeDir: home });
+      expect(env.pipeBase).toBe(path.join(home, '.lyx2.6', '.lyxpipe'));
+      expect(env.userDir).toBe(path.join(home, '.lyx2.6'));
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it.runIf(process.platform !== 'win32')('Unix: a \\serverpipe pref in the newest userdir wins', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lyx-home-test-'));
+    try {
+      fs.mkdirSync(path.join(home, '.lyx'));
+      fs.writeFileSync(
+        path.join(home, '.lyx', 'preferences'),
+        '\\serverpipe "' + path.join(home, '.lyx', 'lyxpipe').replace(/\\/g, '/') + '"',
+      );
+      fs.mkdirSync(path.join(home, '.lyx2.6'));
+      const custom = path.join(home, 'custom-pipe');
+      fs.writeFileSync(
+        path.join(home, '.lyx2.6', 'preferences'),
+        '\\serverpipe "' + custom.replace(/\\/g, '/') + '"',
+      );
+      fs.writeFileSync(custom + '.in', '');
+      const env = discoverLyxEnvironment({ homeDir: home });
+      expect(env.pipeBase).toBe(custom);
+      expect(env.userDir).toBe(path.join(home, '.lyx2.6'));
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it.runIf(process.platform !== 'win32')('Unix: an existing pipe beats a stale pref in an older userdir', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lyx-home-test-'));
+    try {
+      fs.mkdirSync(path.join(home, '.lyx'));
+      // Old userdir has a pref, but its pipe is gone (old LyX not running):
+      fs.writeFileSync(
+        path.join(home, '.lyx', 'preferences'),
+        '\\serverpipe "' + path.join(home, '.lyx', 'lyxpipe').replace(/\\/g, '/') + '"',
+      );
+      fs.mkdirSync(path.join(home, '.lyx2.6'));
+      fs.writeFileSync(path.join(home, '.lyx2.6', '.lyxpipe.in'), '');
+      const env = discoverLyxEnvironment({ homeDir: home });
+      expect(env.pipeBase).toBe(path.join(home, '.lyx2.6', '.lyxpipe'));
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
 });
