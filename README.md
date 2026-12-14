@@ -97,6 +97,40 @@ Linux/macOS adapters and packages exist, but that does not substitute for
 live editor validation. See each editor guide for its specific status and
 limitations.
 
+## Known issues and workarounds
+
+If you hit one of these, the edit is always saved to the document file first —
+nothing is lost; at worst the editor needs a reload to show it.
+
+- **Linux, native Wayland (GNOME/KDE): paste appears to do nothing.** In LyX
+  the clipboard format cache (`GuiClipboard`) is only refreshed on the
+  `dataChanged()` signal, which races the pipe notification — a pipe-dispatched
+  `paste` can run while the cache is stale and miss the `application/x-lyx`
+  selection, landing empty while replying OK (fixed upstream by
+  `patches/lyx/0002`). On KDE, klipper additionally re-owns selections and
+  strips custom MIME types. Until your LyX carries the fix: the app writes the
+  edit directly to the file and asks LyX to reload — if the "changed on disk"
+  banner is up, the panel says *"The edit is saved in the file; reload the
+  document in LyX (Document ▸ Reload) to see it."* For instant no-reload
+  pastes, run LyX under XWayland with xclip installed
+  (`QT_QPA_PLATFORM=xcb lyx …`) and set **Clipboard transport = X11** (or
+  Auto) in the agent settings.
+- **KDE Wayland: same symptom, different cause.** klipper re-owns the
+  selection and strips custom MIME types. Disable klipper clipboard sync
+  (System Settings ▸ Clipboard) or use the X11 transport above.
+- **Windows: "No reply from LyX" after the 2026-10-17 updates** (KB5127690 /
+  KB5127846 / KB5127839). Upstream LyX bug: the named-pipe server issues a
+  zero-length overlapped `WriteFile` on each new `.out` connection, which now
+  returns FALSE + ERROR_IO_PENDING, so every reply channel is reset at
+  connect. The app detects this and switches to a write-only mode
+  automatically. Fix options: install a patched LyX build (see below) or
+  un-install those updates.
+- **Patched LyX builds:** the upstream fixes for the `file-insert` pipe crash,
+  the Wayland clipboard-cache miss, and the Windows deaf pipe are in
+  [patches/lyx/](patches/lyx/) (also sent to `lyx-devel`). Build LyX from a
+  checkout with `git am patches/lyx/*.patch` applied, or use the workarounds
+  above until your distro's LyX carries them.
+
 ## Repository layout
 
 ```
@@ -110,6 +144,9 @@ packages/lyx-mcp/  @acp-assist/lyx-mcp: stdio MCP server (lyx-mcp) exposing LyX
 apps/acp-assist/  Unified companion: one app, in-app switcher between the
                   three editors and the PDF-review mode (multi-backend host
                   around the same servers)
+patches/lyx/      Upstream LyX patches (file-insert pipe crash, Wayland
+                  clipboard cache, Windows deaf pipe) proposed to lyx-devel —
+                  see patches/lyx/README.md
 apps/lyx/         LyX companion (Electron + read-only .lyx parser + pipe client)
 apps/libreoffice/  LibreOffice companion (Electron + UNO bridge + module adapters)
 apps/onlyoffice/  ONLYOFFICE companion (Electron + in-editor .plugin bridge)

@@ -1,0 +1,62 @@
+From 58176fc93ec1a3483dcc478fd28e4ece2fc55633 Mon Sep 17 00:00:00 2001
+From: Mauricio Andrade <117118816+guzmandrade-dev@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 23:33:03 -0500
+Subject: [PATCH 1/3] Fix crash when file-insert is dispatched via the LyX
+ server pipe
+
+BufferView::insertLyXFile() called buffer_.undo().recordUndo() without
+an open undo group. GUI-originated commands are safe because
+GuiApplication::dispatch(FuncRequest) wraps every command in an
+UndoGroupHelper, but Server::callback() uses the two-argument
+dispatch(), which does not open a group. The pipe-dispatched
+`file-insert` therefore hit LATTEST(false) in Undo.cpp ("no undo
+group open") and aborted LyX.
+
+Open an UndoGroupHelper around the insertion inside
+BufferView::insertLyXFile() itself. Undo groups nest (group_level_
+counter), so the GUI path is unchanged and the whole insert is still
+recorded exactly once, i.e. a single `undo` reverts it atomically.
+
+Repro (Linux/Qt6/Wayland, Fedora 45):
+  mkdir -p /tmp/p /tmp/u
+  printf '\\serverpipe "/tmp/p/lyxpipe"\n' > /tmp/u/preferences
+  setsid lyx -userdir /tmp/u -n /tmp/doc.lyx &
+  # then over the FIFOs:
+  LYXCMD:c:server-get-filename     -> INFO:c:server-get-filename:/tmp/doc.lyx
+  LYXCMD:c:file-insert:/tmp/payload.lyx
+    BEFORE: ASSERTION false VIOLATED IN src/Undo.cpp:307
+            (Undo::Private::doRecordUndo: no undo group open), LyX dies
+    AFTER:  INFO:c:file-insert:  and LyX stays alive
+  LYXCMD:c:buffer-write            -> payload inserted richly
+            (Section layout and Formula inset present in saved file)
+  LYXCMD:c:undo                    -> INFO:c:undo:Undo, one undo reverts all
+  LYXCMD:c:buffer-write            -> doc back to original content
+Also verified: `file-insert ... ignorelang`, and the sibling commands
+file-insert-plaintext / file-insert-plaintext-para over the pipe
+(those route through BufferView::dispatch(), which already opens an
+undo group) -- all INFO replies, no assertion.
+---
+ src/BufferView.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/BufferView.cpp b/src/BufferView.cpp
+index de8865291b..35492a498d 100644
+--- a/src/BufferView.cpp
++++ b/src/BufferView.cpp
+@@ -3543,6 +3543,13 @@ void BufferView::insertLyXFile(FileName const & fname, bool const ignorelang)
+ 		if (ignorelang)
+ 			// set main language of imported file to context language
+ 			buf.changeLanguage(buf.language(), d->cursor_.getFont().language());
++		// Open an undo group so that the whole insertion can be undone
++		// in a single step. This is required when the command does not
++		// originate from the GUI (e.g. via the LyX server pipe), since
++		// GuiApplication::dispatch() only opens an undo group for
++		// GUI-originated commands, and recordUndo() asserts otherwise.
++		// Nesting is fine: Undo supports nested groups.
++		UndoGroupHelper ugh(d->cursor_);
+ 		buffer_.undo().recordUndo(d->cursor_);
+ 		cap::replaceSelection(d->cursor_);
+ 		cap::pasteParagraphList(d->cursor_, pars,
+-- 
+2.56.1
+

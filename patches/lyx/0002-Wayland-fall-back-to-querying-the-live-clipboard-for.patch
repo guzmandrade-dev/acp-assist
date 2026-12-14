@@ -1,0 +1,165 @@
+From 7daf82f7dd34dce4d59f0b68950ae807875299f4 Mon Sep 17 00:00:00 2001
+From: Mauricio Andrade <117118816+guzmandrade-dev@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 18:55:09 -0500
+Subject: [PATCH 2/3] Wayland: fall back to querying the live clipboard for the
+ x-lyx format
+
+On native Wayland (Qt6) the GuiClipboard format cache is only refreshed
+when the dataChanged() signal is delivered. A command dispatched e.g.
+via the LyX server pipe can therefore be processed while the cache is
+still stale (the Wayland selection event and the pipe notification are
+independent event sources), so `paste' could fail to see an
+application/x-lyx selection offered by another client (e.g. wl-copy),
+landing empty while replying OK.
+
+Add GuiClipboard::hasLyXFormat(), which checks the cache first and, on
+Wayland only, falls back to querying the live QClipboard mime data for
+"application/x-lyx" (refreshing the cache if found). hasTextContents()
+and getAsLyX() now use it, and empty() consults hasTextContents()
+live instead of the cached flag, so the `paste' status is also correct
+when the cache is stale. X11/Windows/macOS behavior is unchanged: the
+fallback is gated on QGuiApplication::platformName() == "wayland".
+
+Note: a windowed Qt6 test app on Qt 6.12.1/Wayland shows that the QPA
+does report custom MIME types correctly (formats() contains
+application/x-lyx and data() is served), so the loss was on the LyX
+cache side, not in qwaylandclipboard.
+
+Repro (Linux/Qt6/Wayland, Fedora 45, wl-clipboard 2.3.0):
+  mkdir -p /tmp/p /tmp/u
+  printf '\\serverpipe "/tmp/p/lyxpipe"\n' > /tmp/u/preferences
+  setsid lyx -userdir /tmp/u -n /tmp/doc.lyx &
+  cat /tmp/payload.lyx | wl-copy -t application/x-lyx   # only x-lyx offered
+  wl-paste --list-types                               # -> application/x-lyx
+  # then over the FIFOs:
+  LYXCMD:c:paste        -> INFO:c:paste:Paste
+  LYXCMD:c:buffer-write -> saved file contains the pasted rich content
+                           (Section layout + Formula inset survive)
+  # LyX-internal round-trip over the pipe also works:
+  LYXCMD:c:buffer-begin / buffer-end-select / copy / buffer-end / paste
+  # X11 no-regression (QT_QPA_PLATFORM=xcb, Xwayland):
+  xclip -selection clipboard -t application/x-lyx -i payload.lyx
+  LYXCMD:c:paste -> rich content pasted as well
+Checked with Debug::CLIPBOARD logging (lyx -dbg clipboard).
+---
+ src/frontends/qt/GuiClipboard.cpp | 46 +++++++++++++++++++++++++++----
+ src/frontends/qt/GuiClipboard.h   | 11 +++++++-
+ 2 files changed, 51 insertions(+), 6 deletions(-)
+
+diff --git a/src/frontends/qt/GuiClipboard.cpp b/src/frontends/qt/GuiClipboard.cpp
+index 7579c4a88b..4ea9bf4c38 100644
+--- a/src/frontends/qt/GuiClipboard.cpp
++++ b/src/frontends/qt/GuiClipboard.cpp
+@@ -42,6 +42,7 @@
+ #include <QClipboard>
+ #include <QDataStream>
+ #include <QFile>
++#include <QGuiApplication>
+ #include <QImage>
+ #include <QMimeData>
+ #include <QString>
+@@ -121,12 +122,45 @@ GuiClipboard::GuiClipboard()
+ }
+ 
+ 
++namespace {
++
++// On Wayland the clipboard contents can be queried before the
++// dataChanged() signal has been processed (e.g. when a command is
++// dispatched via the LyX server pipe while the Wayland selection event
++// is still pending), so the format cache may be stale. On X11, Windows
++// and macOS the cache is reliable and we keep the old behavior.
++bool onWayland()
++{
++	static bool const wayland =
++		QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
++	return wayland;
++}
++
++}
++
++
++bool GuiClipboard::hasLyXFormat() const
++{
++	if (cache_.hasFormat(lyxMimeType()))
++		return true;
++	if (onWayland()) {
++		// fall back to querying the live clipboard for the LyX format
++		QMimeData const * live = read_clipboard();
++		if (live && live->hasFormat(lyxMimeType())) {
++			cache_.update();
++			return true;
++		}
++	}
++	return false;
++}
++
++
+ string const GuiClipboard::getAsLyX() const
+ {
+ 	LYXERR(Debug::CLIPBOARD, "GuiClipboard::getAsLyX(): `");
+ 	// We don't convert encodings here since the encoding of the
+ 	// clipboard contents is specified in the data itself
+-	if (cache_.hasFormat(lyxMimeType())) {
++	if (hasLyXFormat()) {
+ 		// data from ourself or some other LyX instance
+ 		QByteArray const ar = cache_.data(lyxMimeType());
+ 		string const s(ar.data(), ar.size());
+@@ -457,13 +491,13 @@ bool GuiClipboard::hasTextContents(Clipboard::TextType type) const
+ {
+ 	switch (type) {
+ 	case AnyTextType:
+-		return cache_.hasFormat(lyxMimeType()) || cache_.hasText() ||
++		return hasLyXFormat() || cache_.hasText() ||
+ 		       cache_.hasHtml() || cache_.hasFormat(latexMimeType()) ||
+ 		       cache_.hasFormat(texMimeType());
+ 	case LyXOrPlainTextType:
+-		return cache_.hasFormat(lyxMimeType()) || cache_.hasText();
++		return hasLyXFormat() || cache_.hasText();
+ 	case LyXTextType:
+-		return cache_.hasFormat(lyxMimeType());
++		return hasLyXFormat();
+ 	case PlainTextType:
+ 		return cache_.hasText();
+ 	case HtmlTextType:
+@@ -611,7 +645,9 @@ bool GuiClipboard::empty() const
+ 	// clipboard does not come from LyX.
+ 	if (!plaintext_clipboard_empty_)
+ 		return false;
+-	return !has_text_contents_ && !has_graphics_contents_;
++	// Query the formats live instead of using the cached flags, so
++	// that a stale cache on Wayland cannot disable e.g. `paste'.
++	return !hasTextContents() && !has_graphics_contents_;
+ }
+ 
+ } // namespace frontend
+diff --git a/src/frontends/qt/GuiClipboard.h b/src/frontends/qt/GuiClipboard.h
+index cdd4e85afb..26894f69c1 100644
+--- a/src/frontends/qt/GuiClipboard.h
++++ b/src/frontends/qt/GuiClipboard.h
+@@ -90,12 +90,21 @@ private Q_SLOTS:
+ 	void update();
+ 
+ private:
++	/// Returns true if the clipboard currently offers the LyX mime
++	/// type. On Wayland the cache may be stale when this is called
++	/// from a command dispatched e.g. via the LyX server pipe (the
++	/// Wayland selection event and the pipe notification are
++	/// independent event sources), so the live clipboard is queried
++	/// as a fallback there. On other platforms the cache, which is
++	/// refreshed on every dataChanged() signal, is reliable.
++	bool hasLyXFormat() const;
++
+ 	bool plaintext_clipboard_empty_;
+ 	bool has_text_contents_;
+ 	bool has_graphics_contents_;
+ 	/// the cached mime data used to describe the information
+ 	/// that can be stored in the clipboard
+-	CacheMimeData cache_;
++	mutable CacheMimeData cache_;
+ 	/// checksum for internal clipboard data (used on Mac)
+ 	std::uint32_t checksum;
+ };
+-- 
+2.56.1
+

@@ -1,0 +1,114 @@
+From a617ac7479f5d42aa4b85ba33a299db43dc32568 Mon Sep 17 00:00:00 2001
+From: Mauricio Andrade <117118816+guzmandrade-dev@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 18:56:40 -0500
+Subject: [PATCH 3/3] Windows: never issue a zero-length overlapped WriteFile
+ on the .out pipe
+
+Since the 2026-10-17 Windows updates (KB5127690 et al., Insider build
+26220), WriteFile with length 0 on an overlapped pipe handle returns
+FALSE + ERROR_IO_PENDING instead of completing immediately with TRUE.
+On a fresh .out connection the reply buffer iobuf is empty, so the
+WRITING_STATE branch of the pipe server loop issued a zero-length
+overlapped WriteFile; the old `success && (error == ERROR_IO_PENDING
+|| error == NO_ERROR)' tolerance branch could then never fire, control
+fell to the error path and resetPipe(i, true) disconnected the client
+instantly -- every .out client got a 0-byte EOF and no reply was ever
+delivered (while .in still dispatched commands fine).
+
+Two changes in the WRITING_STATE (output pipe) branch of
+LyXComm::runServer() (src/Server.cpp):
+
+1. Guard the WriteFile call with !pipe_[i].iobuf.empty(); when the
+   buffer is empty there is nothing to write, so just mark the io as
+   pending (success = false, ERROR_IO_PENDING) and wait for a reply to
+   be queued in outbuf_.
+2. Accept `!success && error == ERROR_IO_PENDING' as "pending",
+   mirroring the READING_STATE handling a few lines above, so a
+   genuinely pending overlapped write (including the new zero-length
+   behavior) is no longer mistaken for an error.
+
+The legacy branch `success && (error == ERROR_IO_PENDING || NO_ERROR)'
+is kept, so on older Windows versions where the zero-length write
+completes synchronously with TRUE the behavior is unchanged.
+
+Repro (Windows, build 26220): create an OUTBOUND overlapped pipe,
+overlapped ConnectNamedPipe, let a client connect, then
+WriteFile(h, buf, 0, &written, &ov) returns FALSE + ERROR_IO_PENDING;
+running LyX and connecting a raw client to \\\\.\\pipe\\lyxpipe.out
+shows an instant EOF while lyxpipe.in still dispatches.
+After the fix, .out clients receive their replies after the KBs.
+
+Note: this is the _WIN32-only code path; it cannot be executed on the
+Linux test machine, so it was verified by code inspection against the
+READING_STATE pattern (the Linux FIFO path is untouched and covered by
+the pipe repro used for the file-insert/clipboard fixes).
+---
+ src/Server.cpp | 40 +++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 35 insertions(+), 5 deletions(-)
+
+diff --git a/src/Server.cpp b/src/Server.cpp
+index 522060e91b..201b2a87e9 100644
+--- a/src/Server.cpp
++++ b/src/Server.cpp
+@@ -340,11 +340,28 @@ bool LyXComm::pipeServer()
+ 			// overlapped write operation or monitor its progress.
+ 
+ 			if (pipe_[i].pending_io) {
+-				success = WriteFile(pipe_[i].handle,
+-						pipe_[i].iobuf.c_str(),
+-						pipe_[i].iobuf.length(),
+-						&status,
+-						&pipe_[i].overlap);
++				// Never issue a zero-length overlapped write:
++				// since the 2026-10-17 Windows updates (KB5127690
++				// et al., Insider build 26220) a zero-length
++				// WriteFile returns FALSE with ERROR_IO_PENDING
++				// instead of completing immediately with TRUE.
++				// That used to be tolerated by the
++				// `success && ...' branch below, but now falls
++				// through to the error path and instantly
++				// disconnects a freshly connected .out client
++				// (0-byte EOF). With an empty buffer there is
++				// nothing to write anyway; just wait until a
++				// reply is queued in outbuf_.
++				if (!pipe_[i].iobuf.empty())
++					success = WriteFile(pipe_[i].handle,
++							pipe_[i].iobuf.c_str(),
++							pipe_[i].iobuf.length(),
++							&status,
++							&pipe_[i].overlap);
++				else {
++					success = false;
++					SetLastError(ERROR_IO_PENDING);
++				}
+ 			}
+ 
+ 			if (success && !pipe_[i].iobuf.empty()
+@@ -359,11 +376,24 @@ bool LyXComm::pipeServer()
+ 
+ 			error = GetLastError();
+ 
++			if (!success && error == ERROR_IO_PENDING) {
++				// The write operation is still pending. This
++				// covers the empty-buffer case above and mirrors
++				// the READING_STATE handling.
++				checkStopServer(100);
++				pipe_[i].pending_io = true;
++				continue;
++			}
++
+ 			if (success && (error == ERROR_IO_PENDING || error == NO_ERROR)) {
+ 				// The write operation is still pending.
+ 				// We get here when a reader is started
+ 				// well before a reply is ready, so delay
+ 				// a bit in order to not burden the cpu.
++				// (On Windows versions before the 2026-10-17
++				// updates a zero-length write completed
++				// immediately with TRUE; keep treating this
++				// as pending so old behavior is unchanged.)
+ 				checkStopServer(100);
+ 				pipe_[i].pending_io = true;
+ 				continue;
+-- 
+2.56.1
+

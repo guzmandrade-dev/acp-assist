@@ -211,7 +211,21 @@ env > LyX's own `\serverpipe` from `%APPDATA%\LyX<version>\preferences`
 default. The same module parses LyX's `session` file and window titles
 (used by the fallback below). On this machine the setting matches the
 default, so discovery changes nothing here — but custom pipe names no
-longer silently break the app.
+longer silently break the app. Unix: ALL `~/.lyx*` userdirs are probed
+newest-version-first (`~/.lyx2.6` included — live-found 2026-12-12, a
+patched LyX 2.6 used a versioned userdir and the app could not connect);
+a userdir whose pipe file (`lyxpipe.in`) actually EXISTS wins over a
+stale `\serverpipe` pref in an older userdir, since only the running
+instance creates the pipe. Note LyX 2.6+ defaults to a DOTTED pipe name
+`<userdir>/.lyxpipe` (see the comment in LyX's src/Server.cpp), older LyX to
+`<userdir>/lyxpipe` — both are probed. `LYX_PIPE` env overrides everything.
+Live-verified 2026-12-12 against the patched 2.6.0~devel binary
+(~/.local/bin/lyx2.6, git a617ac74 = the three patches in patches/lyx/):
+`file-insert` over the pipe now replies INFO and inserts richly without
+crashing (patch 0001), and a wl-copy `application/x-lyx`-only selection +
+pipe `paste` LANDS in the buffer on native Wayland (patch 0002 — confirms the
+root cause was LyX's stale GuiClipboard cache, not the Qt6 QPA). Patch 0003
+(Windows zero-length WriteFile) is Windows-only, unverifiable here.
 
 **2. Write-only fallback mode (`client.ts`).** `start()` probes `.out`
 while handshaking: fresh connection + hello via `.in`; any data →
@@ -479,12 +493,18 @@ selection is empty. Useful as a cheap selection probe before `copy`.
 Same failure shape as the Windows deaf pipe, different layer: on native Wayland
 the pipe works, but the rich `application/x-lyx` paste can never land.
 
-- **Qt6 on Wayland hides custom-MIME-only selections from apps.** Live probe:
-  `wl-copy -t application/x-lyx` owns the selection (`wl-paste --list-types`
-  shows it), but a Qt6 app on `QT_QPA_PLATFORM=wayland` reads
-  `mimeData().formats() == []` — Qt only requests its known text types, so a
-  selection offering ONLY `application/x-lyx` is invisible to LyX's `paste`
-  (paste replies success / "Command disabled", buffer unchanged).
+- **Wayland root cause is LyX's stale clipboard cache, not the Qt6 QPA.**
+  Early probe (windowless PySide6 app) suggested Qt6-Wayland hides
+  custom-MIME-only selections (`formats() == []`), but a WINDOWED Qt6 6.12.1
+  test app on Wayland reports `application/x-lyx` correctly in
+  `QMimeData::formats()` and serves its data — so the QPA is fine. The real
+  loss: `GuiClipboard`'s format cache is only refreshed on `dataChanged()`,
+  which races the pipe notification, so a pipe-dispatched `paste` can run
+  with a stale cache and miss an `application/x-lyx` selection offered by
+  another client (e.g. wl-copy), landing empty while replying OK. Fixed
+  upstream by patches/lyx/0002 (fall back to querying the live QClipboard on
+  wayland). Until then: paste lands empty / "Command disabled" on native
+  Wayland.
 - **wl-clipboard 2.3.0 can serve only ONE MIME type per selection** (two `-t`
   flags: last wins), so the payload cannot be offered alongside `text/plain`
   with wl-copy. No xclip/xsel/copyq/cliphist on the test machine either.
