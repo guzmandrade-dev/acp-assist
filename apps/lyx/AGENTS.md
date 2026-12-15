@@ -816,6 +816,15 @@ indefinitely. Fixes shipped (commit after v1.16.0):
   double-close bug above, not the pool; but the threads pool on Linux hangs at
   worker teardown after the pipe-mock suite, so Linux keeps forks (force-killed
   per file by vitest).
+- **Bulk-walk flake, inner budget (2026-12-15, CI run 49464854945):** the
+  `paragraphDownBulk` test failed on ubuntu at ~30.1s — `walkBulk`'s default
+  budget is `max(timeoutMs, count*50+2s)` and the harness sets `timeoutMs=30s`,
+  so 10 reply-then-reconnect cycles over the FIFO transport (re-queued, not lost,
+  just slow on a saturated runner) blew the 30s INNER timeout. The 2026-12-09
+  fix (ea31907) had raised only the TEST timeout to 60s. Fix: the test now
+  passes explicit per-call budgets (120s for the 10-down walk) and a 240s
+  test timeout. App code untouched — on a healthy pipe the bulk walk replies
+  in milliseconds.
 
 ## Round-trip fixture battery (2026-11-26)
 
