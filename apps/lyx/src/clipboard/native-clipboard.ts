@@ -71,6 +71,13 @@ function runProcess(
     child.stdout?.on('data', (d: string) => (stdout += d));
     child.stderr?.on('data', (d: string) => (stderr += d));
     child.on('error', reject);
+    // A tool that exits before consuming stdin (e.g. xclip -o readers, or a
+    // wl-copy that fails fast) makes the stdin write EPIPE — that is a normal
+    // race, not a spawn failure: swallow it (the exit code still decides the
+    // outcome). Unhandled, it surfaces as an uncaught exception and can crash
+    // the caller's process (vitest fails the whole run on it — CI
+    // 2026-12-15 run 49654624384).
+    child.stdin?.on('error', () => {});
     const done = (code: number | null) => resolve({ code: code ?? -1, stdout, stderr });
     if (waitForClose) child.on('close', done);
     else child.on('exit', done);

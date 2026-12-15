@@ -1755,3 +1755,11 @@ SSE frames (`frame` hook: tagNote, applied with adjusted target2).
   20/20, panel 6/6, typechecks; LIVE write-only probe against the
   running LyX (pipe bug, see root next-steps.md): session + consent
   409 + consent accept + a real vibe-acp reply on the unified loop.
+
+- **Clipboard tool spawn: swallow stdin EPIPE (2026-12-15, CI run
+  49654624384):** `runProcess` handled `child.on('error')` but not
+  `child.stdin` EPIPE — a tool that exits before consuming stdin (fast-fail
+  wl-copy, `xclip -o` readers) raced the stdin write and surfaced as an
+  uncaught exception, failing the whole vitest run despite all tests
+  passing. `child.stdin.on('error', () => {})` now swallows it; the exit
+  code still decides the outcome.

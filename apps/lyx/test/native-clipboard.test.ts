@@ -60,13 +60,14 @@ describe('linux clipboard dual-transport read/clear', () => {
       fs.chmodSync(p, 0o755);
     };
     // Wayland side: nothing on the Wayland clipboard (the selection lives on
-    // X11 in this scenario).
+    // X11 in this scenario). Writers consume stdin like the real tools (they
+    // block serving the selection), so an early-exit EPIPE cannot race.
     write('wl-paste', `#!/bin/sh\necho "wl-paste $*" >> "${logFile}"\nexit 1\n`);
-    write('wl-copy', `#!/bin/sh\necho "wl-copy $*" >> "${logFile}"\nexit 0\n`);
+    write('wl-copy', `#!/bin/sh\necho "wl-copy $*" >> "${logFile}"\ncat >/dev/null 2>&1 || true\nexit 0\n`);
     // X11 side: serves the x-lyx payload and text.
     write(
       'xclip',
-      `#!/bin/sh\necho "xclip $*" >> "${logFile}"\ncase "$*" in\n  *"-t application/x-lyx"*) printf '%s' "$FAKE_XLYX"; exit 0;;\n  *"-o"*) printf '%s' "$FAKE_TEXT"; exit 0;;\n  *) exit 0;;\nesac\n`,
+      `#!/bin/sh\necho "xclip $*" >> "${logFile}"\ncase "$*" in\n  *"-t application/x-lyx"*) printf '%s' "$FAKE_XLYX"; exit 0;;\n  *"-o"*) printf '%s' "$FAKE_TEXT"; exit 0;;\n  *) cat >/dev/null 2>&1 || true; exit 0;;\nesac\n`,
     );
   }
 
