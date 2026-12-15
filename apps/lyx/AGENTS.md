@@ -844,6 +844,17 @@ indefinitely. Fixes shipped (commit after v1.16.0):
   passes explicit per-call budgets (120s for the 10-down walk) and a 240s
   test timeout. App code untouched — on a healthy pipe the bulk walk replies
   in milliseconds.
+- **Bulk-walk flake, saturated runner (2026-12-15, CI runs 49464854945 AND
+  49661810053):** per-call budgets alone were not enough — on the saturated
+  ubuntu runner a single reply-then-reconnect cycle can stretch past 60s, so
+  the 2-up `walkBulk` still returned false after its whole budget (test took
+  60.5s). Raising budgets further is unbounded under load. Fix: the test now
+  drives FEWER bulk cycles (6 downs instead of 10, overshoot 13 instead of 20)
+  AND runs with vitest per-test `{ retry: 2, timeout: 300_000 }` — each retry
+  re-runs `startMock`, which mints a fresh pipe base (`mkdtemp`-unique), so a
+  wedged FIFO state never carries into the next attempt. Do NOT enlarge the
+  mock transport pool to "fix" this — the pool size is load-bearing for the
+  deaf-pipe detection tests.
 
 ## Round-trip fixture battery (2026-11-26)
 

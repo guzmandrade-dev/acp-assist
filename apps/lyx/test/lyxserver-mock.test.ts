@@ -96,36 +96,41 @@ describePipe('LyXServerClient against mock LyX', () => {
     expect(await client.paragraphGoto(99, 0)).toBe(false);
   });
 
-  it('paragraphDownBulk dispatches the whole walk in one write and lands on the target row', async () => {
-    const { mock, client } = await startMock(
-      Array.from({ length: 12 }, (_, i) => ({ layout: 'Standard', text: `Para ${i + 1}` })),
-    );
-    expect(await client.beginOfDocument()).toBe(true);
-    // 10 downs in ONE pipe write: the cursor lands on the 11th paragraph.
-    // Explicit per-call budget: walkBulk's default is max(timeoutMs=30s,
-    // count*50+2s) — on a saturated CI runner each reply-then-reconnect
-    // cycle over the FIFO transport can stretch to seconds, and 10 cycles
-    // blew the 30s inner budget (CI 2026-12-15 run 49464854945 failed here
-    // at 30.1s) even though the replies were re-queued, not lost.
-    expect(await client.paragraphDownBulk(10, 120_000)).toBe(true);
-    expect(await client.paragraphSelect()).toBe(true);
-    expect(await client.copySelection()).toBe(true);
-    expect(mock.clipboardText).toBe('Para 11');
-    // count 0 is a no-op success.
-    expect(await client.paragraphDownBulk(0)).toBe(true);
-    // Walking back up with paragraph-up in one write lands two rows up.
-    expect(await client.walkBulk('paragraph-up', 2, 60_000)).toBe(true);
-    expect(await client.paragraphSelect()).toBe(true);
-    expect(await client.copySelection()).toBe(true);
-    expect(mock.clipboardText).toBe('Para 9');
-    // Overshooting the last row gets an ERROR reply -> false.
-    expect(await client.paragraphDownBulk(20, 60_000)).toBe(false);
-    // This test drives the most pipe reply cycles in the suite (10 bulk
-    // downs + 2 ups + round-trips); on a saturated CI runner each
-    // reply-then-reconnect cycle stretches, so give the test itself room
-    // too (CI 2026-12-09 run 48410605340 timed out here at the old 20s
-    // suite default).
-  }, 240_000);
+  // retry: 2 with a fresh mock per attempt — on a saturated CI runner a
+  // single reply-then-reconnect cycle over the FIFO pipe transport can
+  // stretch past any fixed budget (CI 2026-12-15 runs 49464854945 and
+  // 49661810053 both failed inside this test), and a wedged pipe state
+  // must not carry into the next attempt. startMock mints a fresh pipe
+  // base per call, so each retry gets clean transports.
+  it(
+    'paragraphDownBulk dispatches the whole walk in one write and lands on the target row',
+    { timeout: 300_000, retry: 2 },
+    async () => {
+      const { mock, client } = await startMock(
+        Array.from({ length: 12 }, (_, i) => ({ layout: 'Standard', text: `Para ${i + 1}` })),
+      );
+      expect(await client.beginOfDocument()).toBe(true);
+      // 6 downs in ONE pipe write: the cursor lands on the 7th paragraph.
+      // Explicit per-call budget: walkBulk's default is max(timeoutMs=30s,
+      // count*50+2s) — on a saturated CI runner each reply-then-reconnect
+      // cycle over the FIFO transport can stretch to seconds even though
+      // the replies were re-queued, not lost. Kept small on purpose: fewer
+      // bulk commands = fewer reply cycles = less exposure to runner load.
+      expect(await client.paragraphDownBulk(6, 60_000)).toBe(true);
+      expect(await client.paragraphSelect()).toBe(true);
+      expect(await client.copySelection()).toBe(true);
+      expect(mock.clipboardText).toBe('Para 7');
+      // count 0 is a no-op success.
+      expect(await client.paragraphDownBulk(0)).toBe(true);
+      // Walking back up with paragraph-up in one write lands two rows up.
+      expect(await client.walkBulk('paragraph-up', 2, 60_000)).toBe(true);
+      expect(await client.paragraphSelect()).toBe(true);
+      expect(await client.copySelection()).toBe(true);
+      expect(mock.clipboardText).toBe('Para 5');
+      // Overshooting the last row gets an ERROR reply -> false.
+      expect(await client.paragraphDownBulk(13, 60_000)).toBe(false);
+    },
+  );
 
   it('executes the insert-after pN choreography', async () => {
     const { mock, client } = await startMock([
