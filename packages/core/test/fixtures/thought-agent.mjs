@@ -2,7 +2,6 @@
 // thought chunks, tool-call lifecycle patches, usage and message chunks,
 // then ends the turn. Spawned as a real child process by AcpClient.
 import { Readable, Writable } from 'node:stream';
-import { writeFile } from 'node:fs/promises';
 import { agent, ndJsonStream } from '@agentclientprotocol/sdk';
 
 const app = agent({ name: 'thought-agent-fixture' });
@@ -51,9 +50,6 @@ app.onRequest('session/prompt', async (ctx) => {
     sessionUpdate: 'agent_message_chunk',
     content: { type: 'text', text: 'the reply.' },
   });
-  if (process.env.ACP_TEST_COMPLETION_FILE) {
-    await writeFile(process.env.ACP_TEST_COMPLETION_FILE, 'complete');
-  }
   return { stopReason: 'end_turn' };
 });
 

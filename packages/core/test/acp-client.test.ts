@@ -4,9 +4,6 @@
  * into onThought and agent_message_chunk text into onChunk.
  */
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AcpClient } from '../src/index.js';
@@ -71,29 +68,40 @@ describe('AcpClient prompt loop (fixture agent over stdio)', () => {
   });
 
   it('forwards activity before the agent completes its prompt request', async () => {
-    const tempDir = await mkdtemp(path.join(tmpdir(), 'acp-client-stream-'));
-    const completionFile = path.join(tempDir, 'prompt-complete');
+    // Deterministic, no cross-process race: prompt() drains the update
+    // queue concurrently with the request and settles only at end-of-turn
+    // (see AcpClient.prompt), so any onThought/onChunk fired while
+    // promptResolved is still false proves activity arrived mid-turn. The
+    // old variant raced a completion FILE the fixture wrote just before
+    // returning — under load the client processed the batched notifications
+    // only after the file existed and the test flaked.
     const client = new AcpClient({
       appName: 'acp-client-test',
       writerName: 'Test',
       command: process.execPath,
       args: [fixture],
-      env: { ACP_TEST_COMPLETION_FILE: completionFile },
+      env: {},
     });
     await client.start();
     try {
       await client.createSession('test-session');
-      let activityBeforeCompletion = false;
-      await client.prompt('test-session', [{ type: 'text', text: 'hi' }], {
+      let promptResolved = false;
+      let activityWhileRunning = false;
+      const result = client.prompt('test-session', [{ type: 'text', text: 'hi' }], {
         onThought: () => {
-          activityBeforeCompletion ||= !existsSync(completionFile);
+          activityWhileRunning ||= !promptResolved;
+        },
+        onChunk: () => {
+          activityWhileRunning ||= !promptResolved;
         },
         timeoutMs: 20_000,
       });
-      expect(activityBeforeCompletion).toBe(true);
+      const reply = await result;
+      promptResolved = true;
+      expect(activityWhileRunning).toBe(true);
+      expect(reply).toBe('Here is the reply.');
     } finally {
       client.stop();
-      await rm(tempDir, { recursive: true, force: true });
     }
   });
 });
