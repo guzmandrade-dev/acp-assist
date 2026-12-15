@@ -324,6 +324,14 @@ is not, so the save is consent-gated:
 - LibreOffice deliberately has **no such gate**: its bridge never writes
   or saves the file — edits are tracked changes in the live buffer and
   the user saves manually, so the user already controls every overwrite.
+- **Cancelled consent modal is no longer a dead end (2026-12-15):** while
+  the active non-VCS document lacks save consent, an "authorize saving"
+  badge (`#consent-warn`, warning triangle) sits in the status row next to
+  the "no version control" pill; clicking it reopens the start-working modal
+  (`reopenDocIntro` in save-consent.js, wired in documents.js) — no app
+  restart needed after cancelling by mistake. The badge visibility is
+  recomputed in `updateConsentWarn()` on every `setDocInfo` and after
+  every modal resolution.
 
 ## Selection statistics
 

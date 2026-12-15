@@ -1132,6 +1132,21 @@ button:focus-visible {
   flex-shrink: 0;
 }
 
+/* The "authorize saving" badge is a button: it reopens the start-working
+   modal so a cancelled consent decision can be changed (no app restart). */
+.consent-warn {
+  cursor: pointer;
+  font-family: inherit;
+  gap: 4px;
+}
+.consent-warn:hover {
+  background: var(--amber-border);
+}
+.consent-warn:focus-visible {
+  outline: 2px solid var(--status-warn);
+  outline-offset: 1px;
+}
+
 /* ── Save-consent modal ── */
 .modal-backdrop {
   position: fixed;

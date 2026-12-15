@@ -120,6 +120,15 @@
     </div>
     <div id="doc" class="doc" title=""></div>
     <span id="vcs-warn" class="vcs-warn" hidden title="This document is not in a version-controlled folder. The assistant will ask for consent before its first save.">no version control</span>
+    <button id="consent-warn" class="vcs-warn consent-warn" hidden type="button"
+      title="Saving this file by the assistant is not authorized yet — click to open the authorization dialog again (e.g. after cancelling it by mistake)">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+        <path d="M12 9v4" />
+        <path d="M12 17h.01" />
+      </svg>
+      authorize saving
+    </button>
     <div id="selection" class="selection" hidden></div>
   </div>
 

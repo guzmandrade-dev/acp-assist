@@ -8,12 +8,13 @@ import {
   docEl,
   docSelect,
   selectionEl,
+  consentWarnEl,
   APP,
 } from './state.js';
 import { api } from './api.js';
 import { addSystemMessage, renderConversation } from './messages.js';
 import { maybeSetBusyFromError, withbridgeBusy, refreshStatus } from './status.js';
-import { maybeShowDocIntro, setDocInfo } from './save-consent.js';
+import { maybeShowDocIntro, reopenDocIntro, setDocInfo } from './save-consent.js';
 import { applyDocIntroChoice } from './conversation.js';
 
 export async function refreshSelection() {
@@ -122,4 +123,16 @@ export async function refreshDocuments(opts = {}) {
   } catch {
     /* ignore */
   }
+}
+
+// The consent badge (status bar): reopens the start-working modal so a
+// cancelled decision can be changed without restarting the app — e.g.
+// after cancelling the "authorize saving" modal that appeared when an
+// included chapter file was opened via the editor's outline.
+if (consentWarnEl) {
+  consentWarnEl.addEventListener('click', async () => {
+    if (state.consentResolver || state.busy) return;
+    const result = await reopenDocIntro();
+    if (result?.accepted) await applyDocIntroChoice(result.choice);
+  });
 }

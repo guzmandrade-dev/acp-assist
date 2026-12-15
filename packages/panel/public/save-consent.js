@@ -11,7 +11,10 @@
 // the user pick one or start a new one. For documents outside version
 // control the server additionally refuses the message (409
 // save-consent-required) until the user accepts, once per document per
-// session. Inert consent-wise when CONFIG.hasSaveConsent is false
+// session. A CANCELLED modal is not a dead end: the "authorize saving"
+// badge in the status bar (updateConsentWarn) stays visible until consent
+// is registered, and clicking it reopens the dialog (reopenDocIntro).
+// Inert consent-wise when CONFIG.hasSaveConsent is false
 // (LibreOffice never writes the file — its edits are tracked changes in
 // the live buffer).
 
@@ -19,6 +22,7 @@ import {
   CONFIG,
   state,
   vcsWarnEl,
+  consentWarnEl,
   consentBackdrop,
   consentPathEl,
   consentVcsEl,
@@ -33,7 +37,24 @@ import { api } from './api.js';
 
 export const HAS_SAVE_CONSENT = Boolean(CONFIG.hasSaveConsent) && Boolean(consentBackdrop);
 
-/** Track the active document + its VCS status; toggle the warning badge.
+/**
+ * Toggle the "authorize saving" badge in the status bar: visible whenever
+ * the active document is outside version control and its save consent is
+ * NOT registered for this panel session — including after the user CANCELLED
+ * the modal (the badge is the way back in; see reopenDocIntro, wired to its
+ * click in documents.js).
+ */
+export function updateConsentWarn() {
+  if (!consentWarnEl) return;
+  consentWarnEl.hidden = !(
+    HAS_SAVE_CONSENT &&
+    state.activeDocPath &&
+    state.docVersionControlled === false &&
+    !state.saveConsentPaths.has(state.activeDocPath)
+  );
+}
+
+/** Track the active document + its VCS status; toggle the warning badges.
  *  The active path is tracked even without save-consent (PDF mode uses it
  *  as "the active PDF"); only the VCS warning is gated on HAS_SAVE_CONSENT. */
 export function setDocInfo(docPath, versionControlled) {
@@ -41,6 +62,7 @@ export function setDocInfo(docPath, versionControlled) {
   if (!HAS_SAVE_CONSENT) return;
   state.docVersionControlled = versionControlled ?? null;
   if (vcsWarnEl) vcsWarnEl.hidden = !(state.activeDocPath && state.docVersionControlled === false);
+  updateConsentWarn();
 }
 
 // --- the modal ---------------------------------------------------------------
@@ -124,7 +146,7 @@ function showDocModal(docPath, conversations) {
     if (consentHintEl) {
       consentHintEl.textContent =
         state.docVersionControlled === false
-          ? 'Do you accept that this session may save changes to the file? (Asked once per document and session.)'
+          ? 'Do you accept that this session may save changes to the file? Cancelled by mistake? Reopen this dialog anytime via the “authorize saving” badge in the status bar.'
           : 'Shown once per document and session.';
     }
     if (consentAcceptBtn) {
@@ -162,12 +184,22 @@ async function postSaveConsent(docPath) {
   }
 }
 
+/** Register consent for a path on the client mirror + the server session. */
+async function registerConsent(docPath) {
+  if (state.saveConsentPaths.has(docPath)) return;
+  state.saveConsentPaths.add(docPath);
+  await postSaveConsent(docPath);
+  updateConsentWarn();
+}
+
 /** Ask + register consent for a document path; false when declined. */
 export async function requestSaveConsent(docPath) {
   const result = await showDocModal(docPath, []);
-  if (!result.accepted) return false;
-  state.saveConsentPaths.add(docPath);
-  await postSaveConsent(docPath);
+  if (!result.accepted) {
+    updateConsentWarn();
+    return false;
+  }
+  await registerConsent(docPath);
   return true;
 }
 
@@ -196,15 +228,48 @@ export async function maybeShowDocIntro() {
     }
   }
   const result = await showDocModal(state.activeDocPath, conversations);
-  if (!result.accepted) return { accepted: false, choice: CHOICE_CURRENT };
+  if (!result.accepted) {
+    // Cancelled: the status-bar badge stays/becomes visible so the user can
+    // reopen the dialog (reopenDocIntro) without restarting the app.
+    updateConsentWarn();
+    return { accepted: false, choice: CHOICE_CURRENT };
+  }
   if (
     HAS_SAVE_CONSENT &&
     state.activeDocPath &&
-    state.docVersionControlled === false &&
-    !state.saveConsentPaths.has(state.activeDocPath)
+    state.docVersionControlled === false
   ) {
-    state.saveConsentPaths.add(state.activeDocPath);
-    await postSaveConsent(state.activeDocPath);
+    await registerConsent(state.activeDocPath);
   }
+  updateConsentWarn();
+  return result;
+}
+
+/**
+ * Reopen the start-working modal for the ACTIVE document on demand (the
+ * status-bar "authorize saving" badge click). The once-per-document intro
+ * stays, but a cancelled decision must be changeable without an app
+ * restart. Returns { accepted, choice } like maybeShowDocIntro, or null when
+ * there is nothing to ask (no consent feature / no active document). The
+ * caller applies the conversation choice (applyDocIntroChoice).
+ */
+export async function reopenDocIntro() {
+  if (!HAS_SAVE_CONSENT || !consentBackdrop || !state.activeDocPath) return null;
+  let conversations = [];
+  if (state.sessionId) {
+    try {
+      const r = await api(`/api/session/${state.sessionId}/conversations`);
+      if (Array.isArray(r.conversations)) conversations = r.conversations;
+    } catch {
+      /* the list is best-effort — the modal works without it */
+    }
+  }
+  const result = await showDocModal(state.activeDocPath, conversations);
+  if (!result.accepted) {
+    updateConsentWarn();
+    return result;
+  }
+  if (state.docVersionControlled === false) await registerConsent(state.activeDocPath);
+  updateConsentWarn();
   return result;
 }

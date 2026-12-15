@@ -485,4 +485,32 @@ describe('shared panel assets', () => {
     const statusSrc = await read('status.js');
     expect(statusSrc).toMatch(/newSessionBtn\.disabled\s*=/);
   });
+
+  it('the "authorize saving" status-bar badge reopens a cancelled consent modal', async () => {
+    const dir = panelPublicDir();
+    const read = async (name: string) => fs.readFile(path.join(dir, name), 'utf8');
+    // The badge ships in the status row next to the VCS warning pill.
+    const html = await read('index.html');
+    expect(html).toContain('id="consent-warn"');
+    expect(html).toMatch(/<button id="consent-warn"[^>]*\bhidden/);
+    const stateSrc = await read('state.js');
+    expect(stateSrc).toContain('consentWarnEl');
+    expect(stateSrc).toContain("getElementById('consent-warn')");
+    // save-consent.js tracks pending consent and exposes the reopen path.
+    const scSrc = await read('save-consent.js');
+    expect(scSrc).toContain('updateConsentWarn');
+    expect(scSrc).toContain('reopenDocIntro');
+    expect(scSrc).toContain('saveConsentPaths');
+    // setDocInfo refreshes the badge on every active-document refresh.
+    expect(scSrc).toMatch(/setDocInfo[\s\S]*updateConsentWarn\(\)/);
+    // documents.js wires the badge click to reopen the modal + apply the choice.
+    const docSrc = await read('documents.js');
+    expect(docSrc).toContain('consentWarnEl');
+    expect(docSrc).toContain('reopenDocIntro');
+    expect(docSrc).toMatch(/consentWarnEl\.addEventListener\('click'/);
+    // Styled as a clickable warning button.
+    const css = await read('style.css');
+    expect(css).toContain('.consent-warn');
+    expect(css).toMatch(/\.consent-warn\s*\{[^}]*cursor:\s*pointer/);
+  });
 });

@@ -91,6 +91,7 @@ export const reviewHistory = document.getElementById('review-history');
 export const reviewRun = document.getElementById('review-run');
 export const reviewCancel = document.getElementById('review-cancel');
 export const vcsWarnEl = document.getElementById('vcs-warn');
+export const consentWarnEl = document.getElementById('consent-warn');
 export const consentBackdrop = document.getElementById('save-consent-backdrop');
 export const consentPathEl = document.getElementById('save-consent-path');
 export const consentVcsEl = document.getElementById('save-consent-vcs');
