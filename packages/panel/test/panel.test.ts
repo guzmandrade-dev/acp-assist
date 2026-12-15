@@ -180,6 +180,20 @@ describe('shared panel assets', () => {
     expect(css).toContain('.session-list');
   });
 
+  it('the composer re-reads the active document before sending; the stream announces the run document', async () => {
+    const dir = panelPublicDir();
+    const read = async (name: string) => fs.readFile(path.join(dir, name), 'utf8');
+    // sendText awaits refreshDocuments({intro:false}) so a message sent after
+    // switching editor tabs (e.g. an included chapter via the outline) runs on
+    // the new file.
+    const convSrc = await read('conversation.js');
+    expect(convSrc).toContain('refreshDocuments({ intro: false })');
+    expect(convSrc).toContain('payload.document');
+    // documents.js threads the intro opt through the refresh chain.
+    const docSrc = await read('documents.js');
+    expect(docSrc).toContain('opts.intro === false');
+  });
+
   it('install.js wires both install flows (LO one-click + OO bridge download)', async () => {
     const js = await fs.readFile(path.join(panelPublicDir(), 'install.js'), 'utf8');
     expect(js).toContain('/api/bridge/install/preflight');

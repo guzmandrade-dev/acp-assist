@@ -549,6 +549,8 @@ describe('multi-action runs over the message stream', () => {
     const frames = await readSse(res);
 
     expect(frames.some((f) => typeof f.error === 'string' && f.error.includes('active document changed mid-run'))).toBe(true);
+    // The message tells the user the session has switched and to re-send.
+    expect(frames.some((f) => typeof f.error === 'string' && f.error.includes('re-send your message'))).toBe(true);
     expect(frames.some((f) => typeof f.applied === 'string')).toBe(false);
     expect(harness.doc.paragraphs[1].text).toBe('first body');
     expect(frames.at(-1)).toEqual({ done: true });

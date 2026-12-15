@@ -340,8 +340,8 @@ function createLyxBackend(
     }
     throw new Error(
       `LyX's active document changed mid-run (this run started on "${runKey}", ` +
-        `LyX now reports "${key}"). Nothing was pasted — focus the intended ` +
-        `document in LyX and re-send the message.`,
+        `LyX now reports "${key}"). Nothing was pasted — the session has ` +
+        `switched to "${key}"; re-send your message to work on it.`,
     );
   }
 
@@ -1380,6 +1380,11 @@ function createLyxBackend(
     conversationKey(session) {
       return session.state.documentPath ?? UNSAVED_KEY;
     },
+
+    // The stream announces the run's document as its first frame so the
+    // panel can follow an active-buffer switch (outline navigation to an
+    // included chapter) even if it missed the editor-side refresh.
+    announceDocument: true,
 
     async statusSummary() {
       const probe = new LyxServerClient();

@@ -377,6 +377,22 @@ async function streamMessageInner(message) {
           cancelled = true;
         } else if (payload.stopped) {
           stopReason = payload.stopped;
+        } else if (payload.document) {
+          // First frame of every stream: the document the SERVER resolved
+          // for this run (the pipe follows the editor's active buffer). If
+          // it differs from what the panel rendered (the user navigated to
+          // another chapter in the editor's outline between the last
+          // refresh and this send), follow it now — the turn is recorded
+          // under this document's conversation.
+          const doc = String(payload.document);
+          if (doc !== state.chatDocKey) {
+            state.chatDocKey = doc;
+            const unsaved = doc === '(unsaved)';
+            docEl.textContent = unsaved ? '(unsaved document)' : doc;
+            docEl.title = unsaved ? '' : doc;
+            const name = unsaved ? '(unsaved document)' : doc.split(/[\\/]/).pop();
+            addSystemMessage(`Active document is now ${name} — this message works on that file`);
+          }
         }
       }
     }
@@ -482,6 +498,17 @@ export async function send() {
 export async function sendText(message) {
   if (state.busy || !state.sessionId || state.bridgeBusy || state.consentResolver) return;
   if (!message.trim()) return;
+  // The editor's active document may have changed since the last refresh
+  // (e.g. the user navigated to an included chapter via the editor's
+  // outline): re-read it NOW so the chat, document label and consent state
+  // follow the file this message will actually run on. The start-working
+  // modal is skipped here — the server-side consent gate re-asks via the
+  // 409 path in the catch below if this document needs consent.
+  if (state.editorContextRefreshTimer) {
+    clearTimeout(state.editorContextRefreshTimer);
+    state.editorContextRefreshTimer = null;
+  }
+  await refreshDocuments({ intro: false });
   // The start-working modal (edit notice + conversation picker) runs at
   // connect / document-select time, not here. Non-VCS documents still hit
   // the server-side consent gate (409) on the first save — handled in the

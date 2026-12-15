@@ -1155,6 +1155,23 @@ Response latency is dominated by the agent model. Documents up to 16k body
 chars attach in full every prompt; larger ones attach outline-only and the
 agent lazily reads/searches the saved file (see "Lazy document context").
 
+## Active-document follow at send time (2026-12-15)
+
+- **Multi-file (master + included chapters):** the pipe follows the editor's
+  ACTIVE buffer, so double-clicking a chapter row in the outline switches
+  the session's document. The panel now also re-reads the editor context AT
+  SEND TIME (`sendText` awaits `refreshDocuments({intro:false})` before
+  posting — the composer-debounce/focus refresh alone could be missed on a
+  fast Send), and the stream's first SSE frame is `{"document": <key>}`
+  (core `announceDocument` flag, LyX-only) so the panel syncs its document
+  label/chat key when the server resolved a different file than the panel
+  last saw. Attachments queue on the SESSION (not the document) and survive
+  a document switch; the consent 409 does not consume them either.
+  A switch MID-RUN still refuses (the `runDocKey` pin — pasting
+  into the wrong buffer is never allowed); the error now says the session
+  has switched to the new file and to re-send the message there.
+  Tests: `test/active-document.test.ts`.
+
 ## Multi-document, streaming, history (2026-10-03)
 
 The LyXServer pipe follows LyX's ACTIVE view, so documents are handled

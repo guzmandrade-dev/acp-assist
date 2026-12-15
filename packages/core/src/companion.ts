@@ -194,6 +194,15 @@ export interface CompanionBackend<
   teardownSession?(state: TState): void;
   /** Conversation key for the active document (UNSAVED_KEY when none). */
   conversationKey(session: CompanionSession<TState>): string;
+  /**
+   * When true, the message stream's first SSE frame is
+   * `{"document": conversationKey}` — the document the run was pinned to
+   * (LyX: the pipe follows the editor's active buffer, so the user may
+   * have navigated to an included child via the outline; the panel syncs
+   * its document label to this frame). Off for backends whose key is not a
+   * presentable path (LO URLs, ONLYOFFICE, PDF mode).
+   */
+  announceDocument?: boolean;
   /** History replay rendering (block pattern + target suffix). */
   replayOptions: HistoryReplayOptions;
 
@@ -687,7 +696,8 @@ export function createCompanionServer<TState>(
    * loop), up to the effective max-actions-per-message limit (user setting
    * clamped, default MAX_ACTIONS_PER_MESSAGE).
    *
-   * SSE frames: {"text": ...} chunks, {"thought": ...} reasoning chunks
+   * SSE frames: {"document": key} first (the document this run resolved),
+   * {"text": ...} chunks, {"thought": ...} reasoning chunks
    * (agent_thought_chunk — a liveness signal, shown as a one-line tail in
    * the panel's typing indicator), {"tool": ...} agent tool activity,
    * {"usage": {used, size, cost}} context-window snapshots (usage_update,
@@ -730,6 +740,12 @@ export function createCompanionServer<TState>(
         rawSend(obj);
       };
       session.cancelRequested = false;
+      // First frame (opt-in): the document this run is pinned to (readStep(1)
+      // just re-resolved the editor's active buffer). The panel syncs its
+      // document label/chat key to it — the user may have switched editor
+      // tabs (e.g. an included chapter via the outline) since the last
+      // panel-side refresh.
+      if (backend.announceDocument) send({ document: backend.conversationKey(session) });
 
       // Attachments are consumed by this message (chat-app semantics).
       const attachments = session.attachments;

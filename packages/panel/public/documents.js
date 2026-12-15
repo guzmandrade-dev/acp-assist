@@ -87,8 +87,12 @@ docSelect.addEventListener('change', () => {
  * conversation is rendered; when the editor's active document changes (dropdown
  * switch, tab change in the editor, file open), reload that document's history.
  * A no-op when the active document hasn't changed.
+ *
+ * `opts.intro: false` skips the start-working modal — used by the pre-send
+ * refresh, where the modal would race the message (the server-side consent
+ * gate re-asks via the 409 path instead).
  */
-export async function refreshChatForDocument(active) {
+export async function refreshChatForDocument(active, opts = {}) {
   const key = active ?? '(unsaved)';
   if (key === state.chatDocKey) return;
   const info = await withbridgeBusy(api(`/api/session/${state.sessionId}`));
@@ -96,6 +100,7 @@ export async function refreshChatForDocument(active) {
   // caller's (possibly stale) snapshot.
   state.chatDocKey = info.documentPath ?? '(unsaved)';
   renderConversation(info.conversation ?? []);
+  if (opts.intro === false) return;
   // The active document changed: show the start-working modal for it (once
   // per document per panel session) and apply the conversation choice in
   // place — no reconnect, so pending attachments and composer text survive.
@@ -103,7 +108,7 @@ export async function refreshChatForDocument(active) {
   if (intro?.accepted) await applyDocIntroChoice(intro.choice);
 }
 
-export async function refreshDocuments() {
+export async function refreshDocuments(opts = {}) {
   if (!state.sessionId) return;
   try {
     const r = await withbridgeBusy(api(`/api/session/${state.sessionId}/documents`));
@@ -113,7 +118,7 @@ export async function refreshDocuments() {
       docEl.textContent = r.active;
       docEl.title = r.active;
     }
-    await refreshChatForDocument(r.active);
+    await refreshChatForDocument(r.active, opts);
   } catch {
     /* ignore */
   }
