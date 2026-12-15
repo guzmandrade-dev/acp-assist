@@ -441,19 +441,35 @@ function linuxClipboard(settingsFile?: string): RawClipboard {
       return (await this.readFormat(format)) !== null;
     },
     async readFormat(format) {
-      const { tool: t } = currentTools();
-      // wl-paste / xclip both list and output by target type.
-      const cmd =
-        t === 'wl-copy'
-          ? runProcess('wl-paste', ['--type', format])
-          : runProcess('xclip', ['-selection', 'clipboard', '-o', '-t', format]);
-      try {
-        const r = await cmd;
-        if (r.code !== 0) return null;
-        return Buffer.from(r.stdout, 'utf8');
-      } catch {
-        return null;
+      const { tool: t, otherTool } = currentTools();
+      // wl-paste / xclip both list and output by target type. Reads are
+      // side-effect-free, so read BOTH transports when both are installed:
+      // the editor may put its selection on the OTHER one (e.g. LyX under
+      // X11/XWayland while the app's primary transport is Wayland, or vice
+      // versa) — reading only the primary made the copy-verify come back
+      // empty and routed paragraph edits to the direct file-write fallback
+      // even though a paste would have landed (live-found 2026-12-15 GNOME,
+      // errors.log "clipboard read came back empty on both attempts").
+      const readWith = async (toolName: string): Promise<Buffer | null> => {
+        const cmd =
+          toolName === 'wl-copy'
+            ? runProcess('wl-paste', ['--type', format])
+            : runProcess('xclip', ['-selection', 'clipboard', '-o', '-t', format]);
+        try {
+          const r = await cmd;
+          if (r.code !== 0) return null;
+          return Buffer.from(r.stdout, 'utf8');
+        } catch {
+          return null;
+        }
+      };
+      const primary = await readWith(t);
+      if (primary !== null && primary.length > 0) return primary;
+      if (otherTool) {
+        const alt = await readWith(otherTool);
+        if (alt !== null && alt.length > 0) return alt;
       }
+      return primary;
     },
     async write(formats) {
       // Custom MIME types are native on Linux: write the x-lyx flavor with
@@ -486,26 +502,56 @@ function linuxClipboard(settingsFile?: string): RawClipboard {
       }
     },
     async readText() {
-      const { tool: t } = currentTools();
-      const r =
-        t === 'wl-copy'
-          ? await runProcess('wl-paste', ['--no-newline'])
-          : await runProcess('xclip', ['-selection', 'clipboard', '-o']);
-      return r.code === 0 ? r.stdout : '';
+      // Dual-read like readFormat: the editor's selection may live on the
+      // other transport than the app's primary.
+      const { tool: t, otherTool } = currentTools();
+      const readWith = async (toolName: string): Promise<string> => {
+        const r =
+          toolName === 'wl-copy'
+            ? await runProcess('wl-paste', ['--no-newline'])
+            : await runProcess('xclip', ['-selection', 'clipboard', '-o']);
+        return r.code === 0 ? r.stdout : '';
+      };
+      const primary = await readWith(t);
+      if (primary !== '') return primary;
+      if (otherTool) {
+        const alt = await readWith(otherTool);
+        if (alt !== '') return alt;
+      }
+      return primary;
     },
     async writeText(text) {
       // Same mechanism as clear(): replace the selection with the text
-      // (empty text empties the clipboard).
-      const { tool: t } = currentTools();
-      const args = t === 'wl-copy' ? [] : ['-selection', 'clipboard'];
-      await runCheckedWith(t, args, text);
+      // (empty text empties the clipboard). Dual-write like write() so the
+      // editor sees the text on whichever transport it reads.
+      const { tool, otherTool } = currentTools();
+      const argsFor = (t: string) => (t === 'wl-copy' ? [] : ['-selection', 'clipboard']);
+      await runCheckedWith(tool, argsFor(tool), text);
+      if (otherTool) {
+        try {
+          await runCheckedWith(otherTool, argsFor(otherTool), text);
+        } catch {
+          /* secondary transport best-effort (e.g. no X server on pure Wayland) */
+        }
+      }
     },
     async clear() {
       // wl-copy has a dedicated --clear; xclip replaces the selection with
-      // whatever is piped in, so empty stdin empties the clipboard.
-      const { tool: t } = currentTools();
+      // whatever is piped in, so empty stdin empties the clipboard. Clear
+      // BOTH transports when both exist: a stale payload on the other
+      // transport would otherwise survive the clear and be picked up by the
+      // dual read.
+      const { tool: t, otherTool } = currentTools();
       if (t === 'wl-copy') await runCheckedWith(t, ['--clear']);
       else await runCheckedWith(t, ['-selection', 'clipboard'], '');
+      if (otherTool) {
+        try {
+          if (otherTool === 'wl-copy') await runCheckedWith(otherTool, ['--clear']);
+          else await runCheckedWith(otherTool, ['-selection', 'clipboard'], '');
+        } catch {
+          /* secondary transport best-effort */
+        }
+      }
     },
     async writeAlternate(formats) {
       // Retry path for an empty paste: write via the OTHER transport only.

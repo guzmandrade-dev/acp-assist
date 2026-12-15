@@ -538,6 +538,25 @@ the pipe works, but the rich `application/x-lyx` paste can never land.
   `createNativeClipboard({ settingsFile })`) picks the transport: `auto`
   dual-writes wl-copy+xclip when both exist, `wayland`/`x11` force one.
   Panel picker shown for the LyX app only (`hasClipboardTransport`).
+- **Reads are dual-transport too (live-found 2026-12-15 GNOME, AppImage
+  v1.22.0, errors.log):** writes were dual (wl-copy+xclip) but READS used
+  only the primary transport. With LyX under X11 (`QT_QPA_PLATFORM=xcb`,
+  the remedy above) on a Wayland session, LyX's `copy` lands on the X11
+  clipboard while the app read via wl-paste → the copy-verify came back
+  empty on both attempts → paragraph edits were routed STRAIGHT to the
+  direct file-write fallback (blue "changed on disk" banner, no change-
+  tracking marks) even though the paste would have landed via xclip.
+  `readFormat`/`readText` now fall back to the other transport when both
+  tools exist, and `clear()` clears BOTH (a stale payload on the other
+  transport would otherwise survive the clear and be picked up by the
+  dual read). Forced `wayland`/`x11` settings still use exactly one
+  transport. Tests: test/native-clipboard.test.ts (stub wl-*/xclip bins).
+  The same log showed the mid-run flip: run started on
+  `capitulo05-plee-llm.lyx`, 2s after the fallback's file write LyX
+  reported `Preliminal.lyx` (the master watches the included chapter's
+  file; the watcher/reload can move the active buffer) — the runDocKey pin
+  correctly refused ("active document changed mid-run … re-send"), and the
+  change is now logged to app.log (`active document: A -> B`).
 - **`file-insert <FILE>` LFUN CRASHES LyX 2.5.3 over the server pipe** —
   `ASSERTION false VIOLATED IN Undo.cpp:307` via `BufferView::insertLyXFile`
   (live-probed 2026-12-12 on a scratch instance with its own `\serverpipe`,
