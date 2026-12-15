@@ -189,9 +189,14 @@ describe('shared panel assets', () => {
     const convSrc = await read('conversation.js');
     expect(convSrc).toContain('refreshDocuments({ intro: false })');
     expect(convSrc).toContain('payload.document');
-    // documents.js threads the intro opt through the refresh chain.
+    // The POST-SEND refresh must not re-render the chat to a different
+    // document: a mid-run active-document change aborts the run with an
+    // error bubble that a re-render would wipe.
+    expect(convSrc).toContain('refreshDocuments({ intro: false, chat: false })');
+    // documents.js threads the intro/chat opts through the refresh chain.
     const docSrc = await read('documents.js');
     expect(docSrc).toContain('opts.intro === false');
+    expect(docSrc).toContain('opts.chat !== false');
   });
 
   it('install.js wires both install flows (LO one-click + OO bridge download)', async () => {

@@ -114,6 +114,7 @@ async function startHarness(replies: string[], opts: { vcs?: boolean } = {}): Pr
     clipboard: rawClipboard,
     historyDir: dir,
     attachmentsDir: path.join(dir, 'attachments'),
+    logDir: dir,
     lyxFactory: () => lyx,
     agentFactory: () => agent,
   });
@@ -242,6 +243,25 @@ describe('active document tracking (multi-file master/chapter)', () => {
     expect(prompt).toContain('notes.txt');
     expect(prompt).toContain('notes about chapter1 c one');
     expect(prompt).not.toContain('master m one');
+  });
+
+  it('logs active-document changes to app.log (a mid-run change aborts the run — the log says who moved)', async () => {
+    const h = await startHarness(['Done.\n[ACTION: none]']);
+    track(h);
+    const H = { authorization: `Bearer ${API_TOKEN}` };
+    // Switch the active buffer (outline navigation to a chapter) and read
+    // the document list, which re-resolves the filename server-side.
+    h.lyx.setFile(h.chapter);
+    await fetch(`${h.base}/api/session/${h.sessionId}/documents`, { headers: H });
+    // The logger appends async (mkdir + appendFile) — poll briefly.
+    const logFile = path.join(h.dir, 'app.log');
+    let log = '';
+    for (let i = 0; i < 50 && !log.includes('active document:'); i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      log = await fs.readFile(logFile, 'utf8').catch(() => '');
+    }
+    expect(log).toContain('active document:');
+    expect(log).toContain(`${h.master} -> ${h.chapter}`);
   });
 
   it('a consent refusal (409) does NOT consume a pending attachment — it waits for the accepted re-send', async () => {

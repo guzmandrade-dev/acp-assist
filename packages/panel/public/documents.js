@@ -92,6 +92,12 @@ docSelect.addEventListener('change', () => {
  * `opts.intro: false` skips the start-working modal — used by the pre-send
  * refresh, where the modal would race the message (the server-side consent
  * gate re-asks via the 409 path instead).
+ * `opts.chat: false` skips the conversation re-render — used by the
+ * post-send refresh: when the active document changed MID-RUN (the run
+ * refused with "active document changed mid-run"), re-rendering to the new
+ * document would wipe the just-finished run's bubbles, including the error
+ * that explains what happened. The label/dropdown still follow; the chat
+ * syncs on the next composer interaction / window focus.
  */
 export async function refreshChatForDocument(active, opts = {}) {
   const key = active ?? '(unsaved)';
@@ -119,7 +125,7 @@ export async function refreshDocuments(opts = {}) {
       docEl.textContent = r.active;
       docEl.title = r.active;
     }
-    await refreshChatForDocument(r.active, opts);
+    if (opts.chat !== false) await refreshChatForDocument(r.active, opts);
   } catch {
     /* ignore */
   }

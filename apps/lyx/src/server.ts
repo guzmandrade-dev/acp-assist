@@ -51,6 +51,7 @@ import { findClassLayouts } from './lyx/layouts.js';
 import {
   UNSAVED_KEY,
   contextOmittedNote,
+  createAppLogger,
   createCompanionServer,
   createLogError,
   createWrap,
@@ -314,6 +315,7 @@ function createLyxBackend(
   // reach errors.log — log them here so a dev (`npm start`) run leaves a
   // trace in <userData>/logs/errors.log.
   const logError = createLogError(options.logDir);
+  const appLog = createAppLogger(options.logDir);
 
   // --- helpers -----------------------------------------------------------
 
@@ -353,7 +355,15 @@ function createLyxBackend(
     // is the UNSAVED_KEY pseudo-key, never the empty string.
     const path = raw.trim() ? raw : null;
     const newKey = path ?? UNSAVED_KEY;
-    if (newKey !== prevKey) await migrateIfSaveAs(session, prevKey, newKey);
+    if (newKey !== prevKey) {
+      // The pipe follows LyX's ACTIVE buffer — a change here is either the
+      // user switching tabs/windows in LyX or a multi-instance setup where
+      // the pipe-owning window shows a different document. Log it: a
+      // mid-run change aborts the run (runDocKey pin), and without this
+      // line the abort looks like the session "jumped" documents by itself.
+      appLog.event('lyx', `active document: ${prevKey} -> ${newKey}`);
+      await migrateIfSaveAs(session, prevKey, newKey);
+    }
     session.state.documentPath = path;
     if (path) {
       session.knownDocuments.add(path);
@@ -949,6 +959,18 @@ function createLyxBackend(
    * based rewrite/insert have no stable [pN] to splice at). Returns null on
    * success, an error message otherwise.
    */
+  /**
+   * Note attached to an applied SSE frame when the direct file-write
+   * fallback was used and LyX's reload is still pending (the "changed on
+   * disk" banner is up). The file on disk is correct and verified; the
+   * buffer is stale. Direct file edits bypass LyX's change tracking —
+   * review them with git diff instead.
+   */
+  const FILE_WRITE_RELOAD_PENDING_NOTE =
+    'The edit is saved in the file and verified there, but the clipboard paste did not land, ' +
+    'so LyX shows the "changed on disk" banner: reload the document in LyX (Document ▸ Reload) ' +
+    'to see it. Direct file edits are not marked in LyX change tracking — use git diff to review them.';
+
   async function applyViaFileWrite(
     session: CompanionSession<LyxState>,
     outcome: ActionOutcome,
@@ -1716,7 +1738,7 @@ function createLyxBackend(
                   ? ' (targeting clipboard was busy; applied by direct file write — reload pending in LyX)'
                   : ' (targeting clipboard was busy; applied by direct file write + reload)'),
               note: fb.reloadBlocked
-                ? 'The edit is saved in the file; reload the document in LyX (Document ▸ Reload) to see it.'
+                ? FILE_WRITE_RELOAD_PENDING_NOTE
                 : undefined,
               target,
               target2: outcome.target2,
@@ -1791,7 +1813,7 @@ function createLyxBackend(
                   ? ' (clipboard paste delivered nothing; applied by direct file write — reload pending in LyX)'
                   : ' (clipboard paste delivered nothing; applied by direct file write + reload)'),
               note: fb.reloadBlocked
-                ? 'The edit is saved in the file; reload the document in LyX (Document ▸ Reload) to see it.'
+                ? FILE_WRITE_RELOAD_PENDING_NOTE
                 : undefined,
               target,
               target2: outcome.target2,

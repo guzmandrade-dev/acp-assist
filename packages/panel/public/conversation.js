@@ -545,8 +545,16 @@ export async function sendText(message) {
     }
   } finally {
     // The three refreshes are independent — run them in parallel instead
-    // of serially after every message.
-    await Promise.allSettled([refreshStatus(), refreshDocuments(), refreshSelection()]);
+    // of serially after every message. chat:false keeps the just-finished
+    // run's bubbles (incl. a mid-run "active document changed" error) from
+    // being wiped by a re-render to whatever document is active NOW; the
+    // label/dropdown still update, and the chat syncs on the next
+    // interaction/focus.
+    await Promise.allSettled([
+      refreshStatus(),
+      refreshDocuments({ intro: false, chat: false }),
+      refreshSelection(),
+    ]);
   }
 }
 

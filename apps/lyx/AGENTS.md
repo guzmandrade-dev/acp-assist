@@ -1188,6 +1188,23 @@ agent lazily reads/searches the saved file (see "Lazy document context").
   into the wrong buffer is never allowed); the error now says the session
   has switched to the new file and to re-send the message there.
   Tests: `test/active-document.test.ts`.
+- **Live-reported 2026-12-15 (multi-file test, v1.22.0):** (a) on
+  Wayland-without-working-x-lyx the clipboard paste lands nothing, so
+  paragraph-targeted edits go through the direct file-write fallback —
+  the user sees LyX's "changed on disk" banner and LyX change tracking
+  does NOT mark those edits (buffer reload, not an edit; use git diff).
+  The applied frame's `note` now says exactly that when the reload is
+  still pending. Environment remedies stay: patched LyX 2.6 (patch 0002),
+  xclip + `clipboardTransport: x11`, or disable klipper. (b) "the agent
+  jumped to the master by itself and got stuck": the pipe follows the
+  pipe-owning window's active buffer — with several LyX windows the app
+  can see the master while the user edits a chapter in another window.
+  Every active-document change is now logged to `<userData>/logs/app.log`
+  (`active document: A -> B`), so a mid-run abort is diagnosable from the
+  log. (c) The post-send panel refresh no longer re-renders the chat to a
+  different document (`refreshDocuments({intro:false, chat:false})`) —
+  previously a mid-run switch re-rendered away the run's error bubble,
+  which read as "jumped and stuck".
 
 ## Multi-document, streaming, history (2026-10-03)
 
