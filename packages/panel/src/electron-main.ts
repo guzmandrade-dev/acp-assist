@@ -10,7 +10,7 @@
  * layout for no maintenance win.
  */
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, screen } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, screen, session } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -231,6 +231,31 @@ export function createElectronMain(options: ElectronMainOptions): void {
       .catch(() => undefined);
 
     await app.whenReady();
+
+    // Spellcheck languages. The composer textarea is spellcheck-enabled (no
+    // spellcheck="false" in index.html), so input is checked against these
+    // languages — with only the default en-US, Spanish text was all red.
+    // On Linux/Windows Electron spellchecks with Hunspell .bdic dictionaries,
+    // downloaded once from the Chromium CDN into <userData>/Dictionaries and
+    // cached there (offline afterwards); on macOS the native OS spellchecker
+    // is used. GNOME's enchant/aspell dictionaries cannot be plugged in —
+    // Electron exposes no API for that backend/dictionary format.
+    // Default: OS locale + en-US + es; override with
+    // ACP_ASSIST_SPELLCHECK_LANGS="en-US,es,de". Set it to "off" (or 0/false)
+    // to disable the spellchecker entirely for users who do not want it.
+    const envLangsRaw = (process.env.ACP_ASSIST_SPELLCHECK_LANGS ?? '').trim();
+    if (['off', '0', 'false', 'none'].includes(envLangsRaw.toLowerCase())) {
+      session.defaultSession.setSpellCheckerEnabled(false);
+    } else {
+      const envLangs = envLangsRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const spellLangs =
+        envLangs.length > 0 ? envLangs : [...new Set([app.getLocale(), 'en-US', 'es'])];
+      session.defaultSession.setSpellCheckerEnabled(true);
+      session.defaultSession.setSpellCheckerLanguages(spellLangs);
+    }
 
     ipcMain.on('window/toggle-always-on-top', () => {
       followMode = !followMode;
