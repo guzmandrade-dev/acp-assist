@@ -9,6 +9,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { guardConsoleStreams } from '@acp-assist/panel';
 
 export interface AppLogger {
   error: (scope: string, err: unknown) => void;
@@ -76,17 +77,32 @@ export async function rotateLogs(logDir: string, now: number = Date.now()): Prom
   );
 }
 
+/**
+ * console.* mirror of a log line. The async EPIPE case (dead stdout pipe in
+ * a packaged GUI launch — reader gone, stream 'error' with no listener)
+ * is handled by guardConsoleStreams(); the SYNC case (Windows pipes throw
+ * from write() itself) is caught here. Logging must never throw.
+ */
+function safeConsole(write: () => void): void {
+  try {
+    write();
+  } catch {
+    /* best-effort console mirror only; the file log still lands */
+  }
+}
+
 export function createAppLogger(logDir?: string): AppLogger {
+  guardConsoleStreams();
   if (logDir) void rotateLogs(logDir).catch(() => undefined);
   return {
     error(scope, err) {
       const text = line(scope, err instanceof Error ? err.message : String(err));
-      console.error(text.trim());
+      safeConsole(() => console.error(text.trim()));
       append(logDir, 'errors.log', text);
     },
     event(scope, message) {
       const text = line(scope, message);
-      console.log(text.trim());
+      safeConsole(() => console.log(text.trim()));
       append(logDir, 'app.log', text);
     },
   };

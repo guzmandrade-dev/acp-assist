@@ -106,6 +106,32 @@ export function panelPublicDir(): string {
   return path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 }
 
+let consoleStreamsGuarded = false;
+
+/**
+ * Swallow `write EPIPE` on process.stdout/stderr, once per process.
+ *
+ * A packaged GUI app launched from a desktop launcher (or from a terminal
+ * that then exits) can have stdout/stderr attached to a pipe whose reader
+ * is already gone. Node then raises EPIPE from any `console.*` write as an
+ * UNCAUGHT exception in the main process (Electron shows its red error
+ * dialog): asynchronously on POSIX via the stream 'error' event with no
+ * listener, synchronously on Windows pipes. Console output is best-effort
+ * in a GUI app — file logs are unaffected — so EPIPE is ignored here; any
+ * other stream error keeps the default (crash) behavior. Idempotent.
+ * Exported for tests and for @acp-assist/core's logger.
+ */
+export function guardConsoleStreams(): void {
+  if (consoleStreamsGuarded) return;
+  consoleStreamsGuarded = true;
+  for (const stream of [process.stdout, process.stderr]) {
+    stream?.on('error', (err: NodeJS.ErrnoException) => {
+      if (err?.code === 'EPIPE') return; // reader gone; console output is best-effort
+      throw err;
+    });
+  }
+}
+
 /**
  * The boot script served at /panel-boot.js: assigns the token + config
  * and applies the theme class. It is an EXTERNAL same-origin script on

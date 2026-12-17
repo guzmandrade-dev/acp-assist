@@ -14,7 +14,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, screen, se
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
-import { panelPublicDir } from './index.js';
+import { guardConsoleStreams, panelPublicDir } from './index.js';
 import { listenWithFallback } from './listen.js';
 import { shouldFloatWindow } from './floating.js';
 
@@ -84,6 +84,11 @@ export interface ElectronMainOptions {
 }
 
 export function createElectronMain(options: ElectronMainOptions): void {
+  // First statement of main: a packaged GUI launch can leave stdout/stderr
+  // attached to a dead pipe, and any console.* write would then crash the
+  // main process with an uncaught `write EPIPE` (red error dialog). Swallow
+  // EPIPE on both streams for the whole process (idempotent).
+  guardConsoleStreams();
   // One companion process per app: a second launch focuses the existing
   // window instead of binding the port again (a duplicate bind on Windows
   // can silently share the port and route requests to the wrong process).

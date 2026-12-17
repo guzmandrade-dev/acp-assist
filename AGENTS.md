@@ -76,3 +76,10 @@ Releases are tag-driven; CI does the building. Steps:
 - Key events logged: session created/torn down (core companion), bridge
   discovery, install preflight/start/result (full unopkg steps + outputs),
   install 409 refusal, office quit (LO app).
+- The console mirror of log lines is EPIPE-hardened (2026-12-17, live bug:
+  packaged GUI launch with a dead stdout pipe crashed the main process with
+  an uncaught `write EPIPE` from `console.log` in logger.js): panel's
+  `guardConsoleStreams()` swallows EPIPE on process.stdout/stderr (called
+  first thing in `createElectronMain` and in `createAppLogger`), and the
+  logger wraps the console write in try/catch for the sync Windows-pipe
+  case. File logs are unaffected.

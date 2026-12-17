@@ -665,6 +665,27 @@ describe('app logger (app.log / errors.log + silent rotation)', () => {
     }
   });
 
+  it('never crashes on a dead stdout/stderr pipe (write EPIPE in packaged GUI launches)', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'core-epipe-'));
+    try {
+      const logger = createAppLogger(dir);
+      // the EPIPE guard is installed on both streams...
+      expect(process.stdout.listenerCount('error')).toBeGreaterThan(0);
+      expect(process.stderr.listenerCount('error')).toBeGreaterThan(0);
+      // ...so a stream EPIPE is swallowed instead of becoming an uncaught exception
+      const epipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+      expect(() => process.stdout.emit('error', epipe)).not.toThrow();
+      expect(() => process.stderr.emit('error', epipe)).not.toThrow();
+      // logging still works and the entry still lands in the file
+      logger.event('[test] epipe', 'after dead pipe');
+      await new Promise((r) => setTimeout(r, 100));
+      const appLog = await fs.readFile(path.join(dir, 'app.log'), 'utf8');
+      expect(appLog).toContain('[test] epipe: after dead pipe');
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('rotateLogs deletes files older than the retention window and rotates oversized active logs to .1', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'core-rot-'));
     try {
