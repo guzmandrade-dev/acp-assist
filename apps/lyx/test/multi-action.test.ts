@@ -127,7 +127,7 @@ class FailingAgent implements AgentRunner {
  */
 function fakeLyx(
   doc: FakeDoc,
-  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number } = {},
+  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number; noFileOpen?: boolean } = {},
 ) {
   let cursor = hooks.initialCursor ?? 0;
   let reloaded = false;
@@ -307,7 +307,10 @@ function fakeLyx(
         doc.paragraphs.splice(cursor, 0, { layout, text });
       }
     },
-    async request() {
+    async request(func: string, arg = '') {
+      // file-open activates an already-open buffer: the fake switches its
+      // active file (unless the test disables switch-back via noFileOpen).
+      if (func === 'file-open' && arg && !hooks.noFileOpen) fileOverride = arg;
       return 'INFO:fake:cmd:';
     },
     async tryRequest() {
@@ -388,7 +391,7 @@ interface Harness {
 
 async function startHarness(
   replies: string[],
-  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number } = {},
+  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number; noFileOpen?: boolean } = {},
   agentOverride?: AgentRunner,
   extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }>; rawDoc?: string } = {},
 ): Promise<Harness> {
@@ -517,12 +520,14 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.some((f) => f.stopped === 'none')).toBe(true);
   });
 
-  it('refuses to edit when LyX switches active document mid-run', async () => {
+  it('refuses to edit when LyX switches active document mid-run and cannot switch back', async () => {
     // Regression 2026-11-08: the user focused another LyX window while the
     // agent was thinking; the pipe then reached THAT buffer and the run
     // failed with "Could not copy the selected paragraph for verification"
-    // (or worse, could have edited the wrong document). The run must abort
-    // with a clear error and paste nothing.
+    // (or worse, could have edited the wrong document). When the editor
+    // cannot be switched back to the run's document (noFileOpen simulates a
+    // file-open that does not activate the buffer), the run must abort with
+    // a clear error and paste nothing.
     let lyxRef: ReturnType<typeof fakeLyx> | null = null;
     const agent = new FakeAgent([
         'Rewriting p2.\n```lyx\n\\begin_layout Standard\nrewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
@@ -534,7 +539,7 @@ describe('multi-action runs over the message stream', () => {
       lyxRef?.client.setFile('C:/Users/guzma/Git/tesis-unam/Poster Beamer PLEE.lyx');
       return origPrompt(sid, content);
     };
-    const harness = await startHarness([], {}, agent);
+    const harness = await startHarness([], { noFileOpen: true }, agent);
     lyxRef = harness.lyx;
     cleanups.push(async () => {
       await new Promise<void>((resolve) => harness.server.close(() => resolve()));
@@ -553,6 +558,52 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.some((f) => typeof f.error === 'string' && f.error.includes('re-send your message'))).toBe(true);
     expect(frames.some((f) => typeof f.applied === 'string')).toBe(false);
     expect(harness.doc.paragraphs[1].text).toBe('first body');
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
+  it('switches the editor back to the run document when it moved mid-run and applies the edit there', async () => {
+    // Live-found 2026-12-18 (thesis master + chapters, AppImage): the agent
+    // opened chapter 1 in the editor to check bibliographic references while
+    // a run on chapter 5 was in flight. The run is pinned to chapter 5, so
+    // instead of aborting, the app file-opens the run's document (activating
+    // its buffer) and applies the edit THERE — opening another file to read
+    // must not retarget the run.
+    let lyxRef: ReturnType<typeof fakeLyx> | null = null;
+    let switched = false;
+    const agent = new FakeAgent([
+      'Rewriting p2.\n```lyx\n\\begin_layout Standard\nrewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+      'Done.\n[ACTION: none]',
+    ]);
+    const origPrompt = agent.prompt.bind(agent);
+    agent.prompt = async (sid: string, content: ContentBlock[]) => {
+      // Simulate the agent opening another file of the multi-file document
+      // in the editor while it "thinks" (once, before the first action).
+      if (!switched) {
+        switched = true;
+        lyxRef?.client.setFile('C:/Users/guzma/Git/tesis-unam/Poster Beamer PLEE.lyx');
+      }
+      return origPrompt(sid, content);
+    };
+    const harness = await startHarness([], {}, agent);
+    lyxRef = harness.lyx;
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+
+    // No mid-run abort: the app switched the editor back to the run document.
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    expect(await harness.lyx.client.getFilename()).toBe(harness.doc.file);
+    // The edit landed on the RUN's document.
+    expect(frames.some((f) => f.applied === 'rewrite-at')).toBe(true);
+    expect(harness.doc.paragraphs[1].text).toBe('rewritten');
     expect(frames.at(-1)).toEqual({ done: true });
   });
 

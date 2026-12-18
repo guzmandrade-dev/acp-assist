@@ -1214,10 +1214,35 @@ agent lazily reads/searches the saved file (see "Lazy document context").
   label/chat key when the server resolved a different file than the panel
   last saw. Attachments queue on the SESSION (not the document) and survive
   a document switch; the consent 409 does not consume them either.
-  A switch MID-RUN still refuses (the `runDocKey` pin — pasting
-  into the wrong buffer is never allowed); the error now says the session
-  has switched to the new file and to re-send the message there.
+  A switch MID-RUN used to refuse outright (the `runDocKey` pin — pasting
+  into the wrong buffer is never allowed); the error said the session
+  had switched to the new file and to re-send the message there.
   Tests: `test/active-document.test.ts`.
+- **Mid-run switch now switches the editor BACK to the run's document
+  (2026-12-18, live-reported on the AppImage with the tesis master +
+  chapters):** the agent opened `capitulo01-introduccion.lyx` in LyX to
+  check bibliographic references while a run pinned to
+  `capitulo05-plee-llm.lyx` was in flight; the run aborted with "active
+  document changed mid-run" and the chap-5 edit fell back to the direct
+  file write (app.log: `active document: ... -> ...` + the mid-run error
+  in errors.log). Fix in `ensureRunDocument` (server.ts): when the active
+  key moved mid-run, dispatch `file-open <runKey>` (activates the
+  already-open buffer) and poll `server-get-filename` until it reports
+  the run's document again (bounded by `TIMINGS.documentSwitchPollMs`),
+  then re-resolve `documentPath` and CONTINUE the run there — the run's
+  edits belong to the run's document, so "the agent opened another chapter
+  to read it" no longer aborts the run or retargets the edit. Only when
+  the switch-back fails (or the new key is the unsaved pseudo-key) does it
+  still refuse, and the error now says the document "could not be switched
+  back". The switch-back is logged to app.log (`mid-run active document A
+  -> B: switching the editor back to the run document` plus the
+  `active document:` flip back). The agent prompt (CHAT_KNOWLEDGE
+  ADDRESSING) now also tells the agent that [pN] addresses the ACTIVE/run
+  document and to READ other files of a multi-file document with its file
+  tools instead of opening them in the editor. Tests:
+  `test/multi-action.test.ts` ("switches the editor back to the run
+  document when it moved mid-run", and the refusal case with the fake's
+  file-open disabled).
 - **Live-reported 2026-12-15 (multi-file test, v1.22.0):** (a) on
   Wayland-without-working-x-lyx the clipboard paste lands nothing, so
   paragraph-targeted edits go through the direct file-write fallback —

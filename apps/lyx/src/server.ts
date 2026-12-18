@@ -328,10 +328,12 @@ function createLyxBackend(
    * user focuses another LyX window mid-run, getFilename() silently changes
    * and cursor/copy/paste would hit the WRONG document (live-observed
    * 2026-11-08: panel flipped to the other open document during thinking,
-   * then "Could not copy the selected paragraph for verification"). Refuse
-   * when the key moved; the one legitimate change is a save-as of the
-   * unsaved buffer the run started on (placeholder source key only — see
-   * migrateIfSaveAs), which we follow.
+   * then "Could not copy the selected paragraph for verification"). When the
+   * key moved, switch the editor BACK to the run's document (file-open)
+   * and continue there — the run's edits belong to the run's document —
+   * and refuse only when the switch-back fails. The one legitimate change
+   * is a save-as of the unsaved buffer the run started on (placeholder
+   * source key only — see migrateIfSaveAs), which we follow.
    */
   async function ensureRunDocument(session: CompanionSession<LyxState>, key: string): Promise<void> {
     const runKey = session.state.runDocKey;
@@ -340,9 +342,35 @@ function createLyxBackend(
       session.state.runDocKey = key;
       return;
     }
+    if (key !== UNSAVED_KEY) {
+      // The run's edits must land on the run's document, so switch the
+      // editor BACK to it (file-open activates an already-open buffer)
+      // before refusing — live-found 2026-12-18: the agent opening another
+      // chapter of a master/child document to read references moved the
+      // active buffer mid-run and aborted otherwise-healthy runs.
+      appLog.event(
+        'lyx',
+        `mid-run active document ${runKey} -> ${key}: switching the editor back to the run document`,
+      );
+      try {
+        await session.state.lyx.request('file-open', runKey);
+        const back = await pollUntil(async () => (await session.state.lyx.getFilename()) === runKey, {
+          timeoutMs: TIMINGS.documentSwitchPollMs,
+          intervalMs: 50,
+        });
+        if (back) {
+          // Re-resolve so documentPath (context + fallback file write)
+          // target the run's document again; this also logs the switch-back.
+          await refreshActiveDocument(session);
+          return;
+        }
+      } catch {
+        // fall through to the refusal below
+      }
+    }
     throw new Error(
       `LyX's active document changed mid-run (this run started on "${runKey}", ` +
-        `LyX now reports "${key}"). Nothing was pasted — the session has ` +
+        `LyX now reports "${key}" and could not be switched back). Nothing was pasted — the session has ` +
         `switched to "${key}"; re-send your message to work on it.`,
     );
   }
