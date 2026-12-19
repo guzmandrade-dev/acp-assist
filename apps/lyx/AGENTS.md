@@ -1243,6 +1243,44 @@ agent lazily reads/searches the saved file (see "Lazy document context").
   `test/multi-action.test.ts` ("switches the editor back to the run
   document when it moved mid-run", and the refusal case with the fake's
   file-open disabled).
+- **Mid-choreography flips + fallback file pinning (2026-12-19, live on the
+  updated AppImage with the tesis master + chapters):** the 2026-12-18 fix
+  only guarded the run's CHECK points (readStep / applyAction entry); the
+  agent opened `capitulo02-lenguaje-lprob.lyx` in LyX while thinking and
+  the buffer flip landed DURING the p70 walk, so the copy-verify read the
+  wrong buffer and all three `delete-at p70` attempts failed with
+  "clipboard read came back empty on both attempts" (app.log flips at
+  16:32:19/16:35:36/16:37:13 each ~1s after the targeting failure;
+  errors.log has the three gotoParagraph p70 lines; the thesis git tree
+  stayed clean — nothing was written). delete-at has NO file-write fallback
+  by design (a blind delete on an unverified target could remove the wrong
+  paragraph). Fixes in server.ts:
+  (a) `gotoParagraph` is now a wrapper over `gotoParagraphOnce`: on failure
+  it calls `recoverRunDocument` — re-resolve the filename, and when the
+  active buffer moved away from the run's document, `switchEditorTo`
+  (file-open + bounded poll + refresh) back and retry the targeting ONCE.
+  (b) Every switch-back sets a one-shot `agentNote` (LyxState) that
+  `buildContextBlock` appends to the next context block and clears: it
+  tells the agent the editor was switched back and to READ other files
+  with its file tools (fs/read_text_file or shell), not open them in LyX.
+  (c) `applyViaFileWriteInner` now pins the write target to `runDocKey`
+  (via `runDocPath`) instead of `session.state.documentPath` — panel
+  /documents polls re-resolve documentPath mid-run and the old code could
+  have spliced ANOTHER chapter's file (latent wrong-file write); the
+  snapshot/header reads take an explicit path, and before dispatching
+  clear+reload the active buffer is re-resolved and switched back, or the
+  reload is skipped entirely (reloadBlocked note + pendingExternalWrite)
+  so no LFUN ever mutates the wrong buffer.
+  (d) delete-at's targeting-failure error now says the fallback does not
+  cover delete-at (blind delete unsafe) and names the Wayland remedy
+  (QT_QPA_PLATFORM=xcb + clipboardTransport=x11).
+  Tests: `test/multi-action.test.ts` ("recovers when the active buffer
+  flips mid-choreography…", "the direct-file fallback pins the write to
+  the run document when documentPath flipped mid-run"; fake hooks
+  `onGotoFlip` / `emptyCopyWhenFlipped` / `noFileOpen`). Note the standing
+  environment trigger remains: on native Wayland with LyX 2.5.3 the
+  copy-verify reads come back empty (clipboardTransport still "auto" on
+  the user's machine) — the xcb+xclip switch is still the real remedy.
 - **Live-reported 2026-12-15 (multi-file test, v1.22.0):** (a) on
   Wayland-without-working-x-lyx the clipboard paste lands nothing, so
   paragraph-targeted edits go through the direct file-write fallback —

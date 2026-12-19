@@ -127,7 +127,7 @@ class FailingAgent implements AgentRunner {
  */
 function fakeLyx(
   doc: FakeDoc,
-  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number; noFileOpen?: boolean } = {},
+  hooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number; noFileOpen?: boolean; onGotoFlip?: () => Promise<void>; emptyCopyWhenFlipped?: boolean } = {},
 ) {
   let cursor = hooks.initialCursor ?? 0;
   let reloaded = false;
@@ -169,6 +169,14 @@ function fakeLyx(
     async copySelection() {
       client.calls.copy += 1;
       if (!selection) return false;
+      // Test hook: while the active buffer is flipped to another file, the
+      // copy-verify read comes back empty (the copy hit the wrong buffer /
+      // the clipboard is contended — the live 2026-12-19 signature).
+      if (hooks.emptyCopyWhenFlipped && fileOverride !== null && fileOverride !== doc.file) {
+        (globalThis as { __clipDoc?: string }).__clipDoc = '';
+        (globalThis as { __clipText?: string }).__clipText = '';
+        return true;
+      }
       // Test hook: simulate a contended/clobbered clipboard — the copy
       // "succeeds" but the clipboard read comes back empty this many times
       // (live-found 2026-11-22: "landed on \"\"" signature).
@@ -224,6 +232,10 @@ function fakeLyx(
       // but lands on the wrong paragraph.
       cursor = hooks.misalignGoto ? Math.min(pit + hooks.misalignGoto, doc.paragraphs.length - 1) : pit;
       selection = null;
+      // Test hook: simulate the active buffer flipping to another file
+      // mid-choreography (the agent opened another chapter in LyX while
+      // thinking — live-found 2026-12-19).
+      if (hooks.onGotoFlip) await hooks.onGotoFlip();
       return true;
     },
     async paragraphDown() {
@@ -391,7 +403,7 @@ interface Harness {
 
 async function startHarness(
   replies: string[],
-  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number; noFileOpen?: boolean } = {},
+  lyxHooks: { onPaste?: () => Promise<void>; failGoto?: boolean; writeOnly?: boolean; noPaste?: boolean; saveDelayMs?: number; emptyCopyTimes?: number; misalignGoto?: number; mangleDoubledBackslashes?: boolean; staleWholeDocCopyTimes?: number; staleCopyTimes?: number; failReload?: boolean; blockReload?: boolean; rejectPaste?: boolean; rawDoc?: string; initialCursor?: number; noFileOpen?: boolean; onGotoFlip?: () => Promise<void>; emptyCopyWhenFlipped?: boolean } = {},
   agentOverride?: AgentRunner,
   extraOptions: { settingsDir?: string; paragraphs?: Array<{ layout: string; text: string }>; rawDoc?: string } = {},
 ): Promise<Harness> {
@@ -604,6 +616,118 @@ describe('multi-action runs over the message stream', () => {
     // The edit landed on the RUN's document.
     expect(frames.some((f) => f.applied === 'rewrite-at')).toBe(true);
     expect(harness.doc.paragraphs[1].text).toBe('rewritten');
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
+  it('recovers when the active buffer flips mid-choreography: switches back, retries targeting, and tells the agent', async () => {
+    // Live-found 2026-12-19: the agent opened capitulo02 in LyX while
+    // thinking; the flip landed DURING the p70 walk (after applyAction's
+    // entry check), the copy-verify read the wrong buffer, and every
+    // delete-at failed. gotoParagraph now detects the move, switches the
+    // editor back, retries the targeting once, and the next context block
+    // carries a note telling the agent to read other files with its file
+    // tools instead of opening them in the editor.
+    let lyxRef: ReturnType<typeof fakeLyx> | null = null;
+    let flippedOnce = false;
+    const other = '/tmp/other-chapter.lyx';
+    const harness = await startHarness(
+      [
+        'Rewriting p2.\n```lyx\n\\begin_layout Standard\nrewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Done.\n[ACTION: none]',
+      ],
+      {
+        emptyCopyWhenFlipped: true,
+        onGotoFlip: async () => {
+          if (flippedOnce) return;
+          flippedOnce = true;
+          lyxRef?.client.setFile(other);
+        },
+      },
+    );
+    lyxRef = harness.lyx;
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    expect(frames.some((f) => f.applied === 'rewrite-at')).toBe(true);
+    expect(harness.doc.paragraphs[1].text).toBe('rewritten');
+    expect(await harness.lyx.client.getFilename()).toBe(harness.doc.file);
+    // The agent was told in-band why the editor moved and to use file tools.
+    expect(harness.agent.prompts[1] ?? '').toContain('switched the editor back');
+    expect(harness.agent.prompts[1] ?? '').toContain('do NOT open them');
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
+  it('the direct-file fallback pins the write to the run document when documentPath flipped mid-run', async () => {
+    // Live-found 2026-12-19 latent bug: panel /documents polls re-resolve
+    // documentPath mid-run, and the fallback used to splice whatever
+    // documentPath said — potentially another chapter's file. It now writes
+    // the run's pinned document and never dispatches clear+reload into a
+    // different buffer (reloadBlocked note instead).
+    let lyxRef: ReturnType<typeof fakeLyx> | null = null;
+    let href: { base: string; sessionId: string } | null = null;
+    let otherRef: string | null = null;
+    let flippedOnce = false;
+    const harness = await startHarness(
+      [
+        'Rewriting p2.\n```lyx\n\\begin_layout Standard\nrewritten\n\\end_layout\n```\n[ACTION: rewrite-at p2]',
+        'Done.\n[ACTION: none]',
+      ],
+      {
+        noFileOpen: true, // the editor cannot be switched back
+        emptyCopyWhenFlipped: true,
+        onGotoFlip: async () => {
+          if (flippedOnce || !otherRef || !href) return;
+          flippedOnce = true;
+          lyxRef?.client.setFile(otherRef);
+          // Simulate the panel's /documents poll re-resolving documentPath
+          // to the other file while the run is in flight.
+          await fetch(`${href.base}/api/session/${href.sessionId}/documents`, {
+            headers: { authorization: `Bearer ${API_TOKEN}` },
+          });
+        },
+      },
+    );
+    lyxRef = harness.lyx;
+    href = { base: harness.base, sessionId: harness.sessionId };
+    const other = path.join(harness.doc.dir, 'other.lyx');
+    const otherOriginal = fakeDocText([
+      { layout: 'Standard', text: 'other one' },
+      { layout: 'Standard', text: 'other two' },
+      { layout: 'Standard', text: 'other three' },
+    ]);
+    await fs.writeFile(other, otherOriginal, 'utf8');
+    otherRef = other;
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+
+    // The edit landed on the RUN's document, on disk (reload blocked: the
+    // editor stayed on the other file and could not be switched back).
+    expect(frames.some((f) => f.applied === 'rewrite-at')).toBe(true);
+    expect(frames.some((f) => typeof f.note === 'string' && (f.note as string).includes('reload'))).toBe(true);
+    expect(await fs.readFile(harness.doc.file, 'utf8')).toContain('rewritten');
+    // The other file was NOT touched (the old code would have spliced it).
+    expect(await fs.readFile(other, 'utf8')).toBe(otherOriginal);
+    // The next step refuses cleanly because the editor cannot switch back.
+    expect(frames.some((f) => typeof f.error === 'string' && (f.error as string).includes('could not be switched back'))).toBe(true);
     expect(frames.at(-1)).toEqual({ done: true });
   });
 

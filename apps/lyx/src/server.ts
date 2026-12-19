@@ -193,6 +193,14 @@ export interface LyxState {
    * ensureRunDocument).
    */
   runDocKey: string | null;
+  /**
+   * One-shot note for the agent, appended to the next context block and
+   * cleared: set when the app had to switch the editor back to the run's
+   * document mid-run (another file of a multi-file document was opened in
+   * LyX — by the agent or the user). Tells the agent to read other files
+   * with its file tools instead of opening them in the editor.
+   */
+  agentNote?: string | null;
 }
 
 /**
@@ -335,6 +343,41 @@ function createLyxBackend(
    * is a save-as of the unsaved buffer the run started on (placeholder
    * source key only — see migrateIfSaveAs), which we follow.
    */
+  /**
+   * Switch LyX's active buffer to `path` (file-open activates an
+   * already-open buffer) and re-resolve the session's document state.
+   * Returns true when the active document is `path` afterwards.
+   */
+  async function switchEditorTo(session: CompanionSession<LyxState>, path: string): Promise<boolean> {
+    try {
+      await session.state.lyx.request('file-open', path);
+      const back = await pollUntil(async () => (await session.state.lyx.getFilename()) === path, {
+        timeoutMs: TIMINGS.documentSwitchPollMs,
+        intervalMs: 50,
+      });
+      if (back) {
+        // Re-resolve so documentPath (context + fallback file write) targets
+        // the run's document again; this also logs the switch-back.
+        await refreshActiveDocument(session);
+        return true;
+      }
+    } catch {
+      /* fall through */
+    }
+    return false;
+  }
+
+  /** One-shot note telling the agent why the editor was switched back. */
+  function noteEditorSwitchBack(session: CompanionSession<LyxState>, fromKey: string, runKey: string): void {
+    session.state.agentNote =
+      `Note: during this request the editor's active document moved to "${fromKey}" ` +
+      `(another file of this multi-file document was opened in LyX — possibly by you). ` +
+      `The app switched the editor back to the run's document "${runKey}". ` +
+      `To read other files, use your file tools (fs/read_text_file or shell) — do NOT open them ` +
+      `in the LyX editor: [pN] addresses only the run's document, and edits dispatched while ` +
+      `another buffer is active would target the wrong file.`;
+  }
+
   async function ensureRunDocument(session: CompanionSession<LyxState>, key: string): Promise<void> {
     const runKey = session.state.runDocKey;
     if (runKey === null || key === runKey) return;
@@ -352,20 +395,9 @@ function createLyxBackend(
         'lyx',
         `mid-run active document ${runKey} -> ${key}: switching the editor back to the run document`,
       );
-      try {
-        await session.state.lyx.request('file-open', runKey);
-        const back = await pollUntil(async () => (await session.state.lyx.getFilename()) === runKey, {
-          timeoutMs: TIMINGS.documentSwitchPollMs,
-          intervalMs: 50,
-        });
-        if (back) {
-          // Re-resolve so documentPath (context + fallback file write)
-          // target the run's document again; this also logs the switch-back.
-          await refreshActiveDocument(session);
-          return;
-        }
-      } catch {
-        // fall through to the refusal below
+      if (await switchEditorTo(session, runKey)) {
+        noteEditorSwitchBack(session, key, runKey);
+        return;
       }
     }
     throw new Error(
@@ -373,6 +405,32 @@ function createLyxBackend(
         `LyX now reports "${key}" and could not be switched back). Nothing was pasted — the session has ` +
         `switched to "${key}"; re-send your message to work on it.`,
     );
+  }
+
+  /**
+   * Mid-choreography guard (live-found 2026-12-19): the active buffer can
+   * move DURING a gotoParagraph walk or paste — the agent opened another
+   * chapter in LyX while thinking and the flip lands after applyAction's
+   * entry check — so the copy-verify then reads the wrong buffer and
+   * targeting fails. Re-resolve the filename; when it moved away from the
+   * run's document, switch back and return true so the caller can retry
+   * the choreography once.
+   */
+  async function recoverRunDocument(session: CompanionSession<LyxState>): Promise<boolean> {
+    const runKey = session.state.runDocKey;
+    if (runKey === null || runKey === UNSAVED_KEY) return false;
+    const raw = await session.state.lyx.getFilename().catch(() => '');
+    const key = raw.trim() ? raw.trim() : UNSAVED_KEY;
+    if (key === runKey) return false;
+    appLog.event(
+      'lyx',
+      `active document moved mid-choreography ${runKey} -> ${key}: switching back to retry`,
+    );
+    if (await switchEditorTo(session, runKey)) {
+      noteEditorSwitchBack(session, key, runKey);
+      return true;
+    }
+    return false;
   }
 
   async function refreshActiveDocument(session: CompanionSession<LyxState>): Promise<string | null> {
@@ -512,8 +570,8 @@ function createLyxBackend(
    * saveDocument); mtime covers external changes. stat() is cheap; the
    * full read + parse is what we avoid repeating 3-4 times per step.
    */
-  async function readDocumentSnapshot(session: CompanionSession<LyxState>): Promise<DocumentSnapshot> {
-    const filePath = session.state.documentPath;
+  async function readDocumentSnapshot(session: CompanionSession<LyxState>, path?: string): Promise<DocumentSnapshot> {
+    const filePath = path ?? session.state.documentPath;
     if (!filePath) throw new Error('Document is not saved on disk.');
     // One open handle for both the stat and the read: stat()ing first and
     // reading after is a TOCTOU race (the file can change or vanish between
@@ -545,14 +603,14 @@ function createLyxBackend(
     }
   }
 
-  async function readDocumentContext(session: CompanionSession<LyxState>) {
-    return (await readDocumentSnapshot(session)).ctx;
+  async function readDocumentContext(session: CompanionSession<LyxState>, path?: string) {
+    return (await readDocumentSnapshot(session, path)).ctx;
   }
 
-  async function currentHeader(session: CompanionSession<LyxState>): Promise<string | null> {
+  async function currentHeader(session: CompanionSession<LyxState>, path?: string): Promise<string | null> {
     try {
       // Reuses the session's document snapshot (see readDocumentSnapshot).
-      const ctx = await readDocumentContext(session);
+      const ctx = await readDocumentContext(session, path);
       return ctx.header || null;
     } catch {
       return null;
@@ -574,6 +632,12 @@ function createLyxBackend(
         `Cursor paragraph layout: ${layout || 'unknown'}\n\n` +
         `Document outline ([pN] ids with L<line> file anchors address paragraphs):\n${renderOutline(ctx.outline)}\n\n`;
       let contextText = head;
+      if (session.state.agentNote) {
+        // One-shot note (editor was switched back to the run's document
+        // mid-run): ride along with the next context block, then clear.
+        contextText += '\n' + session.state.agentNote + '\n';
+        session.state.agentNote = null;
+      }
       const classLayouts = ctx.textclass ? await findClassLayouts(ctx.textclass) : null;
       if (classLayouts) {
         contextText +=
@@ -653,7 +717,7 @@ function createLyxBackend(
    * insets own paragraphs); on any mismatch we fall back to the serial
    * walk, which is authoritative.
    */
-  async function gotoParagraph(
+  async function gotoParagraphOnce(
     session: CompanionSession<LyxState>,
     target: number | null,
     mode: 'rewrite' | 'insert-after',
@@ -899,6 +963,29 @@ function createLyxBackend(
   }
 
   /**
+   * Targeting with mid-choreography flip recovery (live-found 2026-12-19:
+   * the agent opened capitulo02 in LyX while thinking; the buffer flip
+   * landed DURING the p70 walk — after applyAction's entry check — so the
+   * copy-verify read the wrong buffer and every delete-at failed). When the
+   * first attempt fails AND the active document moved, switch back to the
+   * run's document and retry the targeting once.
+   */
+  async function gotoParagraph(
+    session: CompanionSession<LyxState>,
+    target: number | null,
+    mode: 'rewrite' | 'insert-after',
+    opts: { skipCopyVerify?: boolean } = {},
+  ): Promise<{ target: number | null; error: string | null; payload: string | null }> {
+    const first = await gotoParagraphOnce(session, target, mode, opts);
+    if (!first.error) return first;
+    if (await recoverRunDocument(session)) {
+      appLog.event('lyx', `gotoParagraph p${target} mode=${mode}: retried after switching back to the run document`);
+      return await gotoParagraphOnce(session, target, mode, opts);
+    }
+    return first;
+  }
+
+  /**
    * Post-paste verification for write-only (deaf-pipe) mode, where the
    * pre-paste clipboard verify is skipped. Verifies in the BUFFER via the
    * clipboard (not the file: a blind buffer-write may lag or be lost on the
@@ -999,6 +1086,12 @@ function createLyxBackend(
     'so LyX shows the "changed on disk" banner: reload the document in LyX (Document ▸ Reload) ' +
     'to see it. Direct file edits are not marked in LyX change tracking — use git diff to review them.';
 
+  /** The document the current run is pinned to (fallback write target). */
+  function runDocPath(session: CompanionSession<LyxState>): string | undefined {
+    const runKey = session.state.runDocKey;
+    return runKey && runKey !== UNSAVED_KEY ? runKey : undefined;
+  }
+
   async function applyViaFileWrite(
     session: CompanionSession<LyxState>,
     outcome: ActionOutcome,
@@ -1020,7 +1113,12 @@ function createLyxBackend(
     header: string,
   ): Promise<{ error: string | null; reloadBlocked: boolean }> {
     const fail = (error: string) => ({ error, reloadBlocked: false });
-    const filePath = session.state.documentPath;
+    // Pin the write to the RUN's document, not session.state.documentPath:
+    // panel /documents polls re-resolve documentPath and can flip it to
+    // another file mid-run (live-found 2026-12-19), and the fallback must
+    // never splice the wrong file.
+    const runKey = session.state.runDocKey;
+    const filePath = runKey && runKey !== UNSAVED_KEY ? runKey : session.state.documentPath;
     if (!filePath) return fail('no saved document to rewrite');
     if (!outcome.body) return fail('no body to apply');
     const target = outcome.target ?? 0;
@@ -1047,7 +1145,7 @@ function createLyxBackend(
       default:
         return fail(`the direct-write fallback does not support [ACTION: ${outcome.action}]`);
     }
-    const snap = await readDocumentSnapshot(session);
+    const snap = await readDocumentSnapshot(session, filePath);
     const outline = snap.ctx.outline;
     const idx = outcome.action === 'insert-top' ? 0 : target - 1;
     // Line surgery on the raw file. Scan the outermost \begin_layout …
@@ -1106,9 +1204,18 @@ function createLyxBackend(
       // Give LyX's file watcher a beat to notice the change on a CLEAN
       // buffer (silent auto-reload, no modal) before we dispatch clear+reload.
       await sleep(400);
-      reloadedOk = await reloadPreservingCursor(session);
+      // Never dispatch clear+reload into a DIFFERENT buffer: re-resolve the
+      // active document and switch back to the file we just wrote when it
+      // moved mid-write (live-found 2026-12-19).
+      const activeNow = (await session.state.lyx.getFilename().catch(() => '')) || UNSAVED_KEY;
+      if (activeNow !== filePath) {
+        appLog.event('lyx', `fallback wrote ${filePath} while active is ${activeNow}: switching back before reload`);
+        await switchEditorTo(session, filePath);
+      }
+      const activeAfter = (await session.state.lyx.getFilename().catch(() => '')) || UNSAVED_KEY;
+      reloadedOk = activeAfter === filePath ? await reloadPreservingCursor(session) : false;
       // Verify from the file on disk (the reload reply is not trustworthy).
-      const check = await readDocumentSnapshot(session);
+      const check = await readDocumentSnapshot(session, filePath);
     const wantCtx = buildDocumentContext(assemblePasteDocument(header, outcome.body));
     const want = wantCtx.outline.map((o) => normalizeForCompare(o.preview ?? '')).filter((t) => t.length > 0);
     const disk = check.ctx.outline.map((o) => normalizeForCompare(o.preview ?? ''));
@@ -1420,6 +1527,7 @@ function createLyxBackend(
         saveAsCandidate: null,
         restoreClipboard: async () => {},
         runDocKey: null,
+        agentNote: null,
       };
     },
 
@@ -1644,7 +1752,18 @@ function createLyxBackend(
         // Delete needs no ```lyx block: walk, verify, select, delete the
         // text, then merge the leftover empty paragraph away.
         const gotoResult = await gotoParagraph(session, outcome.target, 'rewrite');
-        if (gotoResult.error) return fail(gotoResult.error);
+        if (gotoResult.error) {
+          // No blind-delete fallback: with the target unverified a direct
+          // file splice could remove the WRONG paragraph (live-found
+          // 2026-12-19: every delete-at p70 failed on clipboard contention
+          // while the agent had another chapter open in the editor).
+          return fail(
+            gotoResult.error +
+              ' The direct file-write fallback does not cover delete-at (a blind delete could remove the wrong ' +
+              'paragraph). On Wayland the usual cause is the clipboard: run LyX with QT_QPA_PLATFORM=xcb and set ' +
+              'clipboardTransport=x11, or ask the agent to rewrite the paragraph instead of deleting it.',
+          );
+        }
         const deleted = await session.state.lyx.deleteSelection();
         if (!deleted) {
           return fail(`LyX could not delete paragraph [p${outcome.target}].`);
@@ -1755,7 +1874,7 @@ function createLyxBackend(
             outcome.action === 'insert-before' ||
             outcome.action === 'insert-top')
         ) {
-          const fbHeader = (await currentHeader(session)) ?? FALLBACK_HEADER;
+          const fbHeader = (await currentHeader(session, runDocPath(session))) ?? FALLBACK_HEADER;
           const fb = await applyViaFileWrite(session, outcome, fbHeader);
           if (!fb.error) {
             return {
@@ -1776,7 +1895,7 @@ function createLyxBackend(
         }
         return fail(positionError);
       }
-      const header = (await currentHeader(session)) ?? FALLBACK_HEADER;
+      const header = (await currentHeader(session, runDocPath(session))) ?? FALLBACK_HEADER;
       const doc = assemblePasteDocument(header, outcome.body);
       const written = await session.state.clipboard.writeLyxDocumentVerified(doc, outcome.body);
       if (!written) {
