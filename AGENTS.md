@@ -83,3 +83,42 @@ Releases are tag-driven; CI does the building. Steps:
   first thing in `createElectronMain` and in `createAppLogger`), and the
   logger wraps the console write in try/catch for the sync Windows-pipe
   case. File logs are unaffected.
+
+## ACP session config options & the model badge (added 2026-12-19)
+
+- Model selection IS part of the ACP spec as generic **session config
+  options**: the agent advertises `configOptions` in the `session/new`
+  response (each with a semantic `category`: "mode" | "model" |
+  "model_config" | "thought_level"), the client changes them with
+  `session/set_config_option`, and the agent can push
+  `config_option_update` notifications mid-session. The SDK
+  (`@agentclientprotocol/sdk` ^2.12.1, v1/stable schema) has all of it;
+  the v1 `ActiveSession` wrapper exposes `newSessionResponse.configOptions`
+  but no setConfigOption helper — send the raw request via
+  `connection.agent.request('session/set_config_option', { sessionId,
+  configId, value })`.
+- Implementation is **agent-dependent** (live-probed 2026-12-19):
+  `vibe-acp` advertises mode + model (6 Mistral/hosted models) + thinking,
+  and `session/set_config_option` switches model and thinking mid-session
+  (verified). Goose and OpenCode implement config options with known rough
+  edges (their issue trackers: category-vs-id matching bugs, version
+  regressions dropping configured models from the advertised list); other
+  agents lag or don't implement it. Probe any agent in ~30 s: spawn it,
+  connect the SDK client, `buildSession(cwd).start()`, read
+  `newSessionResponse.configOptions`.
+- The app shows a **read-only model badge** (a switching dropdown was
+  considered and deliberately deferred): `AcpClient.modelInfo` captures the
+  category-"model" option at `createSession` (helper
+  `modelInfoFromConfigOptions`, kept current by `config_option_update`);
+  the companion merges it into every session-info response as `agentModel`
+  (`sessionInfoWithAgent` in companion.ts, both POST /api/session and GET
+  /api/session/:id); the panel renders it via `public/model.js`
+  (`updateAgentModel(info.agentModel)` in conversation.js `doConnect`).
+  Agents that advertise no model option add no field and the badge stays
+  hidden — never hardcode model lists. If a dropdown is ever added, drive
+  it purely from the advertised `configOptions` and send `configId`
+  exactly as the agent advertised it.
+- Pinning the vibe-acp model without code: `active_model` in
+  `~/.vibe/config.toml` or the `VIBE_ACTIVE_MODEL` env var — settable per
+  app through the existing `env` field of `agent-settings.json`
+  (e.g. `"env": { "VIBE_ACTIVE_MODEL": "mistral-5-0-flash" }`).
