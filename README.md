@@ -71,6 +71,7 @@ the website and repository.
 |---|---|
 | [Unified app](apps/acp-assist/README.md) | Installation, app switching, updates, ports, and PDF Review |
 | [LyX](apps/lyx/README.md) | LyXServer setup, clipboard requirements, actions, and platform status |
+| [LyX MCP server](packages/lyx-mcp/README.md) | LyX tools for any MCP-capable agent (Vibe, Claude Code, …): install, agent configuration, pipe discovery |
 | [LibreOffice](apps/libreoffice/README.md) | UNO bridge installation and Writer/Calc/Impress actions |
 | [ONLYOFFICE](apps/onlyoffice/README.md) | Plugin installation, connection settings, actions, and limitations |
 | [Development](#development) | Workspace commands, validation, and source builds |

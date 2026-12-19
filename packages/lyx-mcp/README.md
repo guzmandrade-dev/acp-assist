@@ -26,9 +26,61 @@ npm install -g https://github.com/guzmandrade-dev/acp-assist/releases/download/v
 { "mcpServers": { "lyx": { "command": "lyx-mcp" } } }
 ```
 
+### Vibe
+
+```sh
+vibe mcp add lyx --transport stdio --command "$(which lyx-mcp)"
+```
+
+or equivalently in `~/.vibe/config.toml`:
+
+```toml
+[[mcp_servers]]
+name = "lyx"
+transport = "stdio"
+command = "/absolute/path/to/lyx-mcp" # e.g. ~/.npm-global/bin/lyx-mcp
+# optional; helps the agent's tool search find this server:
+prompt = "LyX documents: read, outline and edit .lyx files through the LyXServer pipe"
+```
+
+Use an absolute path for `command` so the server is found whatever `PATH`
+the launching app has. The config is read when a session starts: open a
+**new session** in Vibe Desktop, or `/reload` in the CLI and in editors
+connected through ACP, after adding the server.
+
+| Vibe surface | `lyx-mcp` available? |
+| --- | --- |
+| Vibe CLI, and Code mode (Desktop local sessions) | Yes — MCP servers in `~/.vibe/config.toml` load at session start |
+| Editors connected through ACP (`vibe-acp`) | Yes — same app server and same `config.toml` |
+| Work mode (Desktop) | Only when the organization enables local MCP tools in Work; the server then appears as the tool group `local_lyx` with per-call approval. Web, mobile, and scheduled Work chats never get it |
+
+### Requirements and pipe discovery
+
 Requires LyX running with a saved document and the LyXServer pipe enabled
-(Preferences -> Paths). The pipe base is auto-discovered from LyX's
-preferences (`~/.lyx/lyxpipe` on Linux/macOS); override with `LYX_PIPE`.
+(Preferences -> Paths). The server never launches LyX itself — start it
+with whatever command you use; only the pipe matters. On Linux/macOS every
+`~/.lyx*` user directory is probed newest-version-first (so a versioned
+`~/.lyx2.6` from a local build is found), reading `\serverpipe` from its
+`preferences` and checking both `<userdir>/.lyxpipe` (LyX 2.6+) and
+`<userdir>/lyxpipe`; a user directory whose pipe file actually exists wins,
+since only the running instance creates the pipe. Override everything with
+the `LYX_PIPE` environment variable. Pipe files exist only while LyX runs —
+`lyx_status` reports availability.
+
+## Local and patched LyX builds
+
+A locally built LyX — for example a patched development build installed as
+`lyx2.6` with its own `~/.lyx2.6` user directory — needs no alias and no
+extra configuration:
+
+- The binary's name and location are irrelevant: the server talks to the
+  pipe of the running instance and never executes the LyX binary.
+- Versioned user directories are discovered automatically (see above), so
+  `~/.lyx2.6` with its `.lyxpipe` is found as soon as that LyX is running.
+- Only a non-standard user directory name or a custom pipe location needs
+  the explicit override, e.g. `LYX_PIPE=~/.lyx2.6/.lyxpipe` in the
+  environment of the MCP server process (with Vibe:
+  `vibe mcp add lyx --transport stdio --command … --env LYX_PIPE=…`).
 
 ## Tools
 
