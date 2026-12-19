@@ -91,6 +91,20 @@ export interface UsageInfo {
   cost: { amount: number; currency: string } | null;
 }
 
+/**
+ * The model an ACP agent advertised for the session — the session config
+ * option with category "model" from the session/new response (ACP session
+ * config options). Agents that don't implement config options leave
+ * AgentRunner.modelInfo unset; the panel then hides the badge rather than
+ * guessing.
+ */
+export interface AgentModelInfo {
+  /** Config-option value id, e.g. "mistral-5-0-flash". */
+  value: string;
+  /** Human-readable label from the agent, e.g. "Mistral 5 Flash (Preview)". */
+  name: string;
+}
+
 export interface Turn {
   role: 'user' | 'assistant';
   content: string;
@@ -130,6 +144,13 @@ export interface AgentRunner {
   start(): Promise<void>;
   stop(): void;
   createSession(sessionId: string): Promise<void>;
+  /**
+   * Model the agent advertised for this session (ACP session config option,
+   * category "model"). Null/undefined when the agent doesn't advertise one.
+   * Meaningful only after createSession() resolves; updated in place if the
+   * agent pushes a config_option_update mid-session.
+   */
+  readonly modelInfo?: AgentModelInfo | null;
   cancel(sessionId: string): void;
   prompt(
     sessionId: string,

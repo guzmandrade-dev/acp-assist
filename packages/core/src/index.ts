@@ -15,5 +15,5 @@ export * from './review.js';
 export * from './external-viewer.js';
 export * from './pdf-backend.js';
 export * from './companion.js';
-export { AcpClient, type AcpClientOptions, type PromptOptions } from './acp/client.js';
+export { AcpClient, modelInfoFromConfigOptions, type AcpClientOptions, type PromptOptions } from './acp/client.js';
 export { spawnAgentProcess, type AgentProcess } from './acp/agent-process.js';

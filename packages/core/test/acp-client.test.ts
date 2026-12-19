@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AcpClient } from '../src/index.js';
+import { AcpClient, modelInfoFromConfigOptions } from '../src/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = path.join(here, 'fixtures', 'thought-agent.mjs');
@@ -103,5 +103,130 @@ describe('AcpClient prompt loop (fixture agent over stdio)', () => {
     } finally {
       client.stop();
     }
+  });
+
+  it('captures the model the agent advertised at session creation', async () => {
+    const client = new AcpClient({
+      appName: 'acp-client-test',
+      writerName: 'Test',
+      command: process.execPath,
+      args: [fixture],
+      env: {},
+    });
+    await client.start();
+    try {
+      await client.createSession('test-session');
+      expect(client.modelInfo).toEqual({ value: 'test-model-1', name: 'Test Model One' });
+    } finally {
+      client.stop();
+    }
+  });
+
+  it('leaves modelInfo null when the agent advertises no model option', async () => {
+    const client = new AcpClient({
+      appName: 'acp-client-test',
+      writerName: 'Test',
+      command: process.execPath,
+      args: [fixture],
+      env: { FIXTURE_NO_MODEL: '1' },
+    });
+    await client.start();
+    try {
+      await client.createSession('test-session');
+      expect(client.modelInfo).toBeNull();
+    } finally {
+      client.stop();
+    }
+  });
+
+  it('keeps modelInfo current when the agent pushes a config_option_update', async () => {
+    const client = new AcpClient({
+      appName: 'acp-client-test',
+      writerName: 'Test',
+      command: process.execPath,
+      args: [fixture],
+      env: { FIXTURE_SWITCH_MODEL: '1' },
+    });
+    await client.start();
+    try {
+      await client.createSession('test-session');
+      expect(client.modelInfo).toEqual({ value: 'test-model-1', name: 'Test Model One' });
+      await client.prompt('test-session', [{ type: 'text', text: 'hi' }], { timeoutMs: 20_000 });
+      expect(client.modelInfo).toEqual({ value: 'test-model-2', name: 'Test Model Two' });
+    } finally {
+      client.stop();
+    }
+  });
+});
+
+describe('modelInfoFromConfigOptions', () => {
+  it('resolves the current value display name from flat options', () => {
+    expect(
+      modelInfoFromConfigOptions([
+        {
+          id: 'model',
+          category: 'model',
+          type: 'select',
+          currentValue: 'b',
+          options: [
+            { value: 'a', name: 'Model A' },
+            { value: 'b', name: 'Model B' },
+          ],
+        },
+      ]),
+    ).toEqual({ value: 'b', name: 'Model B' });
+  });
+
+  it('resolves the display name from grouped options', () => {
+    expect(
+      modelInfoFromConfigOptions([
+        {
+          id: 'model',
+          category: 'model',
+          type: 'select',
+          currentValue: 'b',
+          options: [
+            { group: 'g1', name: 'Group', options: [{ value: 'b', name: 'Model B' }] },
+          ],
+        },
+      ]),
+    ).toEqual({ value: 'b', name: 'Model B' });
+  });
+
+  it('falls back to the raw value when no option label matches', () => {
+    expect(
+      modelInfoFromConfigOptions([
+        { id: 'model', category: 'model', type: 'select', currentValue: 'x', options: [] },
+      ]),
+    ).toEqual({ value: 'x', name: 'x' });
+  });
+
+  it('matches the id "model" when the category is absent', () => {
+    expect(
+      modelInfoFromConfigOptions([
+        {
+          id: 'model',
+          type: 'select',
+          currentValue: 'a',
+          options: [{ value: 'a', name: 'Model A' }],
+        },
+      ]),
+    ).toEqual({ value: 'a', name: 'Model A' });
+  });
+
+  it('returns null for non-model options, boolean options, and non-arrays', () => {
+    expect(
+      modelInfoFromConfigOptions([
+        { id: 'mode', category: 'mode', type: 'select', currentValue: 'ask', options: [] },
+      ]),
+    ).toBeNull();
+    expect(
+      modelInfoFromConfigOptions([
+        { id: 'model', category: 'model', type: 'boolean', value: true },
+      ]),
+    ).toBeNull();
+    expect(modelInfoFromConfigOptions(null)).toBeNull();
+    expect(modelInfoFromConfigOptions('nope')).toBeNull();
+    expect(modelInfoFromConfigOptions([])).toBeNull();
   });
 });

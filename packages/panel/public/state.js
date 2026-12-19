@@ -45,6 +45,7 @@ export const chat = document.getElementById('chat');
 export const statusEl = document.getElementById('status');
 export const statusText = document.getElementById('status-text');
 export const docEl = document.getElementById('doc');
+export const agentModelEl = document.getElementById('agent-model');
 export const selectionEl = document.getElementById('selection');
 export const docSelect = document.getElementById('doc-select');
 export const appSelect = document.getElementById('app-select');

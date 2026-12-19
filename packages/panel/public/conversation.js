@@ -31,6 +31,7 @@ import {
 } from './status.js';
 import { showTyping, hideTyping, scheduleTypingResume, pushThought, pushToolCall, resetThoughts, setTypingHint } from './typing.js';
 import { resetContextUsage, updateContextUsage } from './usage.js';
+import { updateAgentModel } from './model.js';
 import { scrollToBottomIfNear } from './messages.js';
 import {
   HAS_SAVE_CONSENT,
@@ -581,6 +582,7 @@ async function doConnect() {
     body: JSON.stringify({ agent: { command: cmd, args } }),
   });
   state.sessionId = info.sessionId;
+  updateAgentModel(info.agentModel);
   state.chatDocKey = info.documentPath ?? '(unsaved)';
   setDocInfo(info.documentPath, info.versionControlled);
   // PDF mode has no unsaved-document concept — the label says how to open one.

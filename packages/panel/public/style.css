@@ -1132,6 +1132,21 @@ button:focus-visible {
   flex-shrink: 0;
 }
 
+/* Agent-reported model badge (ACP session config option, category "model"):
+   a neutral pill shown only when the agent advertises a model. */
+.model-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  background: var(--surface-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 2px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* The "authorize saving" badge is a button: it reopens the start-working
    modal so a cancelled consent decision can be changed (no app restart). */
 .consent-warn {

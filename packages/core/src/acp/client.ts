@@ -8,7 +8,54 @@ import type {
 import fs from 'node:fs/promises';
 import { spawnAgentProcess, type AgentProcess } from './agent-process.js';
 
-import type { UsageInfo } from '../types.js';
+import type { UsageInfo, AgentModelInfo } from '../types.js';
+
+/**
+ * Minimal structural view of an ACP session config option (see the SDK
+ * schema's SessionConfigOption): a select option carries currentValue plus
+ * flat options or groups of options.
+ */
+interface ConfigOptionLike {
+  id?: string;
+  category?: string | null;
+  type?: string;
+  currentValue?: string;
+  options?: Array<{
+    value?: string;
+    name?: string;
+    options?: Array<{ value?: string; name?: string }>;
+  }>;
+}
+
+/**
+ * Pick the model entry (category "model", or id "model" as a fallback) out
+ * of an ACP session configOptions list and resolve its current display name
+ * from the advertised options (flat or grouped). Returns null when the
+ * agent advertises no model option — callers then hide the UI, not guess.
+ */
+export function modelInfoFromConfigOptions(configOptions: unknown): AgentModelInfo | null {
+  if (!Array.isArray(configOptions)) return null;
+  const option = (configOptions as ConfigOptionLike[]).find(
+    (o) =>
+      o &&
+      typeof o === 'object' &&
+      o.type === 'select' &&
+      (o.category === 'model' || o.id === 'model'),
+  );
+  if (!option || typeof option.currentValue !== 'string' || !option.currentValue) {
+    return null;
+  }
+  const value = option.currentValue;
+  let name = value;
+  for (const entry of option.options ?? []) {
+    // A flat option or a group holding its own options list.
+    const candidates = Array.isArray(entry?.options) ? entry.options : [entry];
+    for (const candidate of candidates) {
+      if (candidate?.value === value && candidate.name) name = candidate.name;
+    }
+  }
+  return { value, name };
+}
 
 export interface AcpClientOptions {
   /** App name used in the ACP handshake (e.g. "lyx-acp-assist"). */
@@ -48,6 +95,12 @@ export class AcpClient {
   private connection: ClientConnection | null = null;
   private options: AcpClientOptions;
   private sessions = new Map<string, ActiveSession>();
+  /**
+   * Model the agent advertised for the session (ACP config option, category
+   * "model"); null when the agent advertises none. Set at createSession and
+   * kept current by config_option_update pushes during prompts.
+   */
+  modelInfo: AgentModelInfo | null = null;
 
   constructor(options: AcpClientOptions) {
     this.options = options;
@@ -134,6 +187,7 @@ export class AcpClient {
     const builder = this.connection.agent.buildSession(this.options.cwd ?? process.cwd());
     const active = await builder.start();
     this.sessions.set(sessionId, active);
+    this.modelInfo = modelInfoFromConfigOptions(active.newSessionResponse.configOptions);
   }
 
   /** Cancel the ongoing prompt turn (session/cancel notification). */
@@ -236,6 +290,11 @@ export class AcpClient {
           size: update.size,
           cost: update.cost ?? null,
         });
+      } else if (update.sessionUpdate === 'config_option_update') {
+        // The agent pushed fresh config option values (e.g. it switched the
+        // model itself): keep the advertised model current so the panel's
+        // next session-info refresh shows the truth.
+        this.modelInfo = modelInfoFromConfigOptions(update.configOptions);
       }
     }
   }

@@ -469,6 +469,25 @@ export function createCompanionServer<TState>(
   const agentSettings = createAgentSettings(options.settingsDir);
   agentSettings.register(app, wrap);
 
+  /**
+   * sessionInfo plus the agent-advertised model (ACP session config option,
+   * category "model") as `agentModel`, when the agent reports one. Agents
+   * without config options add no field — the panel hides the badge rather
+   * than guessing. Applied at every session-info serve point so reconnects
+   * and document switches see the same shape as the initial connect.
+   */
+  const sessionInfoWithAgent = async (
+    session: CompanionSession<TState>,
+    opts: { outline?: boolean },
+  ): Promise<unknown> => {
+    const info = await backend.sessionInfo(session, opts);
+    const model = session.agent.modelInfo;
+    if (model && info && typeof info === 'object') {
+      return { ...(info as Record<string, unknown>), agentModel: model };
+    }
+    return info;
+  };
+
   // --- session ---------------------------------------------------------------
 
   app.post(
@@ -536,14 +555,14 @@ export function createCompanionServer<TState>(
       }
 
       // First connect: the panel shows an outline-aware welcome message.
-      res.json(await backend.sessionInfo(session, { outline: true }));
+      res.json(await sessionInfoWithAgent(session, { outline: true }));
     }),
   );
 
   registerSessionRoutes(app, wrap, {
     getSession,
     sessions,
-    sessionInfo: (session, opts) => backend.sessionInfo(session, opts),
+    sessionInfo: (session, opts) => sessionInfoWithAgent(session, opts),
     teardown: teardownSession,
   });
 
