@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
         with:
           languages: javascript-typescript
           queries: security-extended
