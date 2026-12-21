@@ -32,7 +32,7 @@
   "dependencies": {},
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@acp-assist/core": "*",
     "esbuild": "^0.28.2",
     "lyx-acp-assist": "*",
