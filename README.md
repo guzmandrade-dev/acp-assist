@@ -183,5 +183,4 @@ This repository absorbed the full histories of the former standalone
 repositories `lyx-acp-assist` and `libreoffice-acp-assist`. Earlier commits
 were rewritten so their file paths match this layout; commit messages,
 authorship, and ordering are preserved. SHAs differ from the old
-repositories. It also absorbed the structured-review loop of the former
-`visual-research-pal` repository (now archived read-only on GitHub).
+repositories.
