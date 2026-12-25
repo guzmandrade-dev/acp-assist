@@ -29,6 +29,7 @@ import { addMessage, addSystemMessage, scrollToBottomIfNear } from './messages.j
 import { maybeSetBusyFromError, setBusy } from './status.js';
 import { showTyping, hideTyping, pushThought, pushToolCall, resetThoughts, setTypingHint } from './typing.js';
 import { updateContextUsage } from './usage.js';
+import { t } from './i18n.js';
 
 /** PDF-review mode: the active PDF is the only review target. */
 const PDF_MODE = Boolean(CONFIG.pdfMode);
@@ -45,7 +46,7 @@ function populateTargets() {
     reviewTarget.innerHTML = '';
     const opt = document.createElement('option');
     opt.value = 'active';
-    opt.textContent = state.activeDocPath ?? 'the active PDF';
+    opt.textContent = state.activeDocPath ?? t('review.activePdfFallback', 'the active PDF');
     reviewTarget.appendChild(opt);
     reviewTarget.value = 'active';
     reviewTarget.disabled = true;
@@ -60,18 +61,18 @@ function populateTargets() {
   for (const att of pdfAttachments) {
     const opt = document.createElement('option');
     opt.value = `att:${att.id}`;
-    opt.textContent = `${att.name} (attached)`;
+    opt.textContent = t('review.attachedOption', '{name} (attached)', { name: att.name });
     reviewTarget.appendChild(opt);
   }
   if (isPdfName(state.activeDocPath ?? '')) {
     const opt = document.createElement('option');
     opt.value = 'active';
-    opt.textContent = `active document: ${state.activeDocPath}`;
+    opt.textContent = t('review.activeDocumentOption', 'active document: {path}', { path: state.activeDocPath });
     reviewTarget.appendChild(opt);
   }
   const custom = document.createElement('option');
   custom.value = 'path';
-  custom.textContent = 'path on disk…';
+  custom.textContent = t('review.pathOnDiskOption', 'path on disk…');
   reviewTarget.appendChild(custom);
   if (pdfAttachments.length > 0) reviewTarget.value = `att:${pdfAttachments[0].id}`;
   else if (isPdfName(state.activeDocPath ?? '')) reviewTarget.value = 'active';
@@ -120,14 +121,14 @@ function renderSuggestion(suggestion, index) {
 
   const meta = document.createElement('div');
   meta.className = 'suggestion-meta';
-  meta.appendChild(document.createTextNode('Page '));
+  meta.appendChild(document.createTextNode(t('review.pageLabel', 'Page ')));
   // In PDF mode the page number jumps to that page in the external viewer.
   const pageBtn = document.createElement('button');
   pageBtn.className = 'jump-page';
   pageBtn.type = 'button';
   pageBtn.dataset.page = String(suggestion.page);
   pageBtn.textContent = String(suggestion.page);
-  pageBtn.title = 'Open this page in the system PDF viewer';
+  pageBtn.title = t('review.openPageTitle', 'Open this page in the system PDF viewer');
   meta.appendChild(pageBtn);
   meta.appendChild(
     document.createTextNode(` · ${suggestion.locationHint} · ${suggestion.targetType}`),
@@ -145,7 +146,7 @@ function renderSuggestion(suggestion, index) {
   if (suggestion.rebuttalQuestion) {
     const rebuttal = document.createElement('p');
     rebuttal.className = 'suggestion-rebuttal';
-    rebuttal.textContent = `Rebuttal question: ${suggestion.rebuttalQuestion}`;
+    rebuttal.textContent = t('review.rebuttalQuestion', 'Rebuttal question: {question}', { question: suggestion.rebuttalQuestion });
     item.appendChild(rebuttal);
   }
   return item;
@@ -181,7 +182,7 @@ function renderReviewCard(container, review) {
 
   const title = document.createElement('div');
   title.className = 'review-title';
-  title.textContent = `Review: ${review.title}`;
+  title.textContent = t('review.cardTitle', 'Review: {title}', { title: review.title });
   const summary = document.createElement('p');
   summary.className = 'review-summary';
   summary.textContent = review.summary;
@@ -192,7 +193,7 @@ function renderReviewCard(container, review) {
   if (review.suggestions.length === 0) {
     const none = document.createElement('p');
     none.className = 'review-summary';
-    none.textContent = 'No suggestions — the agent found no issues in the reviewed pages.';
+    none.textContent = t('review.noSuggestions', 'No suggestions — the agent found no issues in the reviewed pages.');
     list.appendChild(none);
   }
   review.suggestions.forEach((s, i) => list.appendChild(renderSuggestion(s, i)));
@@ -201,14 +202,14 @@ function renderReviewCard(container, review) {
   const download = document.createElement('button');
   download.type = 'button';
   download.className = 'review-download';
-  download.textContent = 'Download report (.zip)';
-  download.title = 'report.html (flat, self-contained) + report.json';
+  download.textContent = t('review.downloadReport', 'Download report (.zip)');
+  download.title = t('review.downloadReportTitle', 'report.html (flat, self-contained) + report.json');
   download.addEventListener('click', async () => {
     download.disabled = true;
     try {
       await downloadReviewZip();
     } catch (e) {
-      addSystemMessage(`download failed: ${e.message}`, true);
+      addSystemMessage(t('review.downloadFailed', 'download failed: {error}', { error: String(e.message) }), true);
     } finally {
       download.disabled = false;
     }
@@ -232,7 +233,7 @@ async function runReview() {
   if (target === 'path') {
     const p = reviewPath.value.trim();
     if (!p) {
-      addSystemMessage('Enter a PDF path first.', true);
+      addSystemMessage(t('review.enterPathFirst', 'Enter a PDF path first.'), true);
       return;
     }
     body.path = p;
@@ -240,17 +241,19 @@ async function runReview() {
   } else if (target === 'active') {
     const p = state.activeDocPath ?? '';
     // In PDF mode show just the file name, not the full path.
-    label = PDF_MODE && p ? p.split(/[\\/]/).pop() ?? p : p || 'the active document';
+    label = PDF_MODE && p ? p.split(/[\\/]/).pop() ?? p : p || t('review.activeDocumentFallback', 'the active document');
   } else if (target.startsWith('att:')) {
     body.attachmentId = target.slice(4);
     const att = state.pendingAttachments.find((a) => a.id === body.attachmentId);
-    label = att?.name ?? 'the attached PDF';
+    label = att?.name ?? t('review.attachedPdfFallback', 'the attached PDF');
   }
   closeModal();
 
   addMessage(
     'user',
-    `Generate a structured review of ${label}${pages ? ` (pages ${pages})` : ''}`,
+    pages
+      ? t('review.generateMessagePages', 'Generate a structured review of {label} (pages {pages})', { label, pages })
+      : t('review.generateMessage', 'Generate a structured review of {label}', { label }),
   );
   const { textDiv } = addMessage('assistant', '');
   const logDiv = document.createElement('div');
@@ -316,11 +319,11 @@ async function runReview() {
         } else if (payload.text) {
           streamed += String(payload.text);
         } else if (payload.tool) {
-          const t = payload.tool;
-          pushToolCall(t);
-          if (t.status === 'completed') log(`Used ${t.title}`);
-          else if (t.status === 'failed' || t.status === 'cancelled') log(`${t.title}: ${t.status}`);
-          else log(`Using ${t.title}…`);
+          const tool = payload.tool;
+          pushToolCall(tool);
+          if (tool.status === 'completed') log(`Used ${tool.title}`);
+          else if (tool.status === 'failed' || tool.status === 'cancelled') log(`${tool.title}: ${tool.status}`);
+          else log(`Using ${tool.title}…`);
         } else if (payload.usage) {
           updateContextUsage(payload.usage);
         } else if (payload.review) {
@@ -342,7 +345,7 @@ async function runReview() {
   } catch (e) {
     hideTyping();
     maybeSetBusyFromError(e);
-    addSystemMessage(`review failed: ${e.message}`, true);
+    addSystemMessage(t('review.reviewFailed', 'review failed: {error}', { error: String(e.message) }), true);
   } finally {
     hideTyping();
     state.generationStart = 0;
@@ -352,7 +355,7 @@ async function runReview() {
 }
 
 reviewRun.addEventListener('click', () => {
-  runReview().catch((e) => addSystemMessage(`review failed: ${e.message}`, true));
+  runReview().catch((e) => addSystemMessage(t('review.reviewFailed', 'review failed: {error}', { error: String(e.message) }), true));
 });
 
 /** Clicking a suggestion's page number jumps to that page in the viewer. */
@@ -367,8 +370,8 @@ chat.addEventListener('click', async (e) => {
       method: 'POST',
       body: JSON.stringify({ page }),
     });
-    addSystemMessage(`Opened page ${page} in ${r.viewer ?? 'the viewer'}`);
+    addSystemMessage(t('review.openedPage', 'Opened page {page} in {viewer}', { page, viewer: r.viewer ?? t('review.viewerFallback', 'the viewer') }));
   } catch (err) {
-    addSystemMessage(`jump failed: ${err.message}`, true);
+    addSystemMessage(t('review.jumpFailed', 'jump failed: {error}', { error: String(err.message) }), true);
   }
 });

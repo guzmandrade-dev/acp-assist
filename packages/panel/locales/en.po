@@ -7,17 +7,1085 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #. js-lingui-explicit-id
+msgid "app.switchEditor"
+msgstr "Switch editor"
+
+#. js-lingui-explicit-id
+msgid "attachments.couldNotReadText"
+msgstr "{name} (could not read text)"
+
+#. js-lingui-explicit-id
+msgid "attachments.openedPdf"
+msgstr "Opened {name} — ask about it, or use Review… for the structured report."
+
+#. js-lingui-explicit-id
+msgid "attachments.openFailed"
+msgstr "could not open {name}: {error}"
+
+#. js-lingui-explicit-id
+msgid "attachments.readFailed"
+msgstr "could not read {name}"
+
+#. js-lingui-explicit-id
+msgid "attachments.reading"
+msgstr "Reading {name}…"
+
+#. js-lingui-explicit-id
+msgid "attachments.remove"
+msgstr "Remove attachment"
+
+#. js-lingui-explicit-id
+msgid "attachments.textUnreadable"
+msgstr "Could not read text from {name}. It was still attached; the agent can try to read it itself."
+
+#. js-lingui-explicit-id
+msgid "attachments.uploadFailed"
+msgstr "attachment \"{name}\" failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "chat.questionRailLabel"
+msgstr "Conversation questions"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.close"
+msgstr "Close search"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.closeTooltip"
+msgstr "Close search (Esc)"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.label"
+msgstr "Search conversation"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.matchCount"
+msgstr "{current} / {total}"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.matchOf"
+msgstr "Match {current} of {total}"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.nextMatch"
+msgstr "Next match"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.nextTooltip"
+msgstr "Next match (Enter)"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.noMatches"
+msgstr "No matches"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.openTooltip"
+msgstr "Search conversation (Ctrl+F)"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.placeholder"
+msgstr "Search chat"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.previousMatch"
+msgstr "Previous match"
+
+#. js-lingui-explicit-id
+msgid "chatSearch.previousTooltip"
+msgstr "Previous match (Shift+Enter)"
+
+#. js-lingui-explicit-id
+msgid "common.cancel"
+msgstr "Cancel"
+
+#. js-lingui-explicit-id
+msgid "common.send"
+msgstr "Send"
+
+#. js-lingui-explicit-id
+msgid "common.stop"
+msgstr "Stop"
+
+#. js-lingui-explicit-id
+msgid "common.undoEdit"
+msgstr "Undo edit"
+
+#. js-lingui-explicit-id
+msgid "composer.attachLabel"
+msgstr "Attach files"
+
+#. js-lingui-explicit-id
+msgid "composer.attachTooltip"
+msgstr "Attach a file (PDF, Word, Excel, text…)"
+
+#. js-lingui-explicit-id
+msgid "composer.hint"
+msgstr "The agent chooses whether to write into the document or just chat."
+
+#. js-lingui-explicit-id
+msgid "composer.inputLabel"
+msgstr "Message to the agent"
+
+#. js-lingui-explicit-id
+msgid "composer.newSession"
+msgstr "New session"
+
+#. js-lingui-explicit-id
+msgid "composer.newSessionTooltip"
+msgstr "Start a new session: the current conversation is archived under this document and a fresh agent session begins (no app restart needed)"
+
+#. js-lingui-explicit-id
+msgid "composer.pdfHint"
+msgstr "The agent answers in prose — the PDF is never edited. Open in viewer shows the PDF beside this panel."
+
+#. js-lingui-explicit-id
+msgid "composer.pdfPlaceholder"
+msgstr "Ask about the PDF — the agent answers in prose. Use Review… for the structured report."
+
+#. js-lingui-explicit-id
 msgid "composer.placeholder"
 msgstr "Ask the agent. It reads the document and your selection, then decides: reply here, insert at the cursor, or rewrite what you selected."
+
+#. js-lingui-explicit-id
+msgid "composer.sendTooltip"
+msgstr "Send message (Enter)"
+
+#. js-lingui-explicit-id
+msgid "composer.stopTooltip"
+msgstr "Stop the running generation"
+
+#. js-lingui-explicit-id
+msgid "connect.connectedPdfMode"
+msgstr "Connected. Attach a PDF with + (or pick a previous one in the dropdown above), then ask — or press Review… for the structured report."
+
+#. js-lingui-explicit-id
+msgid "connect.connectedUnsavedDoc"
+msgstr "Connected to {app} (document unsaved — outline unavailable)."
+
+#. js-lingui-explicit-id
+msgid "connect.connectedWithOutline"
+msgstr "Connected. Cursor {cursorTerm}: {layout}. The agent decides itself whether to reply or write into the document."
+
+#. js-lingui-explicit-id
+msgid "consent.acceptAndStart"
+msgstr "Accept and start"
+
+#. js-lingui-explicit-id
+msgid "consent.authorizeBadge"
+msgstr "authorize saving"
+
+#. js-lingui-explicit-id
+msgid "consent.authorizeTooltip"
+msgstr "Saving this file by the assistant is not authorized yet — click to open the authorization dialog again (e.g. after cancelling it by mistake)"
+
+#. js-lingui-explicit-id
+msgid "consent.bodyAfterPath"
+msgstr "— while it works, it"
+
+#. js-lingui-explicit-id
+msgid "consent.bodyBeforePath"
+msgstr "The assistant is about to edit"
+
+#. js-lingui-explicit-id
+msgid "consent.bodySaveAutomatic"
+msgstr "saves the document to disk automatically"
+
+#. js-lingui-explicit-id
+msgid "consent.continueCurrent"
+msgstr "Continue the current conversation ({count, plural, one {# turn} other {# turns}})"
+
+#. js-lingui-explicit-id
+msgid "consent.hintDefault"
+msgstr "Shown once per document and session."
+
+#. js-lingui-explicit-id
+msgid "consent.hintNonVcs"
+msgstr "Do you accept that this session may save changes to the file? Cancelled by mistake? Reopen this dialog anytime via the “authorize saving” badge in the status bar."
+
+#. js-lingui-explicit-id
+msgid "consent.previousConversationsLabel"
+msgstr "Previous conversations"
+
+#. js-lingui-explicit-id
+msgid "consent.previousSessionLabel"
+msgstr "{when} — {count, plural, one {# turn} other {# turns}} — “{preview}”"
+
+#. js-lingui-explicit-id
+msgid "consent.savedConversations"
+msgstr "Conversations saved for this document:"
+
+#. js-lingui-explicit-id
+msgid "consent.startButton"
+msgstr "Start"
+
+#. js-lingui-explicit-id
+msgid "consent.startNew"
+msgstr "Start a new conversation"
+
+#. js-lingui-explicit-id
+msgid "consent.title"
+msgstr "Start working on this document"
+
+#. js-lingui-explicit-id
+msgid "consent.unknownDate"
+msgstr "unknown date"
+
+#. js-lingui-explicit-id
+msgid "consent.vcsControlled"
+msgstr "This document is under version control (Git) — earlier states are recoverable from Git history."
+
+#. js-lingui-explicit-id
+msgid "consent.vcsNotControlled"
+msgstr "This document is NOT in a version-controlled folder (no Git): saving overwrites the file, and a bad edit has no history to recover from. Keeping it in a Git repository (or making manual backups) is strongly recommended."
+
+#. js-lingui-explicit-id
+msgid "consent.vcsUnknown"
+msgstr "Version-control status unknown for this document."
+
+#. js-lingui-explicit-id
+msgid "consent.vcsWarnBadge"
+msgstr "no version control"
+
+#. js-lingui-explicit-id
+msgid "consent.vcsWarnTooltip"
+msgstr "This document is not in a version-controlled folder. The assistant will ask for consent before its first save."
+
+#. js-lingui-explicit-id
+msgid "contextUsage.progressLabel"
+msgstr "Context window used"
+
+#. js-lingui-explicit-id
+msgid "cursorTerm.layout"
+msgstr "layout"
+
+#. js-lingui-explicit-id
+msgid "cursorTerm.page"
+msgstr "page"
+
+#. js-lingui-explicit-id
+msgid "cursorTerm.style"
+msgstr "style"
+
+#. js-lingui-explicit-id
+msgid "documents.activeAppDocument"
+msgstr "Active {app} document"
+
+#. js-lingui-explicit-id
+msgid "documents.activeChanged"
+msgstr "Active document is now {name} — this message works on that file"
+
+#. js-lingui-explicit-id
+msgid "documents.activeDocument"
+msgstr "Active document"
+
+#. js-lingui-explicit-id
+msgid "documents.activePdf"
+msgstr "Active PDF"
+
+#. js-lingui-explicit-id
+msgid "documents.noPdfOpen"
+msgstr "(no PDF open — attach one with +)"
+
+#. js-lingui-explicit-id
+msgid "documents.unsavedDocument"
+msgstr "(unsaved document)"
 
 #. js-lingui-explicit-id
 msgid "emptyState.hint"
 msgstr "Select text in {editor} or type a request. The agent will reply here or write directly into the document."
 
 #. js-lingui-explicit-id
-msgid "selection.wordsSelected"
-msgstr "{count, plural, one {# word selected} other {# words selected}}"
+msgid "feedback.appliedGeneric"
+msgstr "Applied {applied}"
+
+#. js-lingui-explicit-id
+msgid "feedback.deletedAt"
+msgstr "Deleted [p{target}] from {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.documentUnchanged"
+msgstr "Replied in chat — document unchanged"
+
+#. js-lingui-explicit-id
+msgid "feedback.error"
+msgstr "error: {message}"
+
+#. js-lingui-explicit-id
+msgid "feedback.insertedAfter"
+msgstr "Inserted after [p{target}] in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.insertedAtCursor"
+msgstr "Inserted at the cursor in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.insertedAtTop"
+msgstr "Inserted at the top of the document"
+
+#. js-lingui-explicit-id
+msgid "feedback.insertedBefore"
+msgstr "Inserted before [p{target}] in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.insertedColumnLeft"
+msgstr "Inserted a column left of {address} in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.insertedRowAbove"
+msgstr "Inserted a row above {address} in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.merged"
+msgstr "Merged [p{target}] with [p{target2}] in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.moved"
+msgstr "Moved [p{target}] to after [p{target2}] in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.notApplied"
+msgstr "Not applied: {error}"
+
+#. js-lingui-explicit-id
+msgid "feedback.replacedAt"
+msgstr "Replaced [p{target}] in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.replacedFrame"
+msgstr "Replaced the selected frame in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.replacedSelection"
+msgstr "Replaced the selection in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.replacedSlide"
+msgstr "Replaced slide s{target} in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.slideInsertedAfter"
+msgstr "Inserted a new slide after s{target} in {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.slideInsertedAtStart"
+msgstr "Inserted a new slide at the very start of the deck"
+
+#. js-lingui-explicit-id
+msgid "feedback.stoppedBeforeApplying"
+msgstr "Stopped before applying"
+
+#. js-lingui-explicit-id
+msgid "feedback.tagAutoCorrected"
+msgstr "action tag auto-corrected from “{tag}”"
+
+#. js-lingui-explicit-id
+msgid "feedback.theSelection"
+msgstr "the selection"
+
+#. js-lingui-explicit-id
+msgid "feedback.undoEditTwice"
+msgstr "Undo edit (×2)"
+
+#. js-lingui-explicit-id
+msgid "feedback.undoFailed"
+msgstr "Undo failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "feedback.undoSent"
+msgstr "Undo sent to {app}"
+
+#. js-lingui-explicit-id
+msgid "feedback.undoTooltip"
+msgstr "Undo the last agent edit"
+
+#. js-lingui-explicit-id
+msgid "feedback.wroteCells"
+msgstr "Wrote cells at {address} in {app}"
+
+#. js-lingui-explicit-id
+msgid "install.bridgeDownloadTitle"
+msgstr "Download the bundled acp-bridge.plugin (v{version}) to install/update the bridge in {app}"
+
+#. js-lingui-explicit-id
+msgid "install.bridgeDownloadUpdateTitle"
+msgstr "Download acp-bridge.plugin v{version} — the connected plugin is v{connectedVersion}; reinstall to update"
+
+#. js-lingui-explicit-id
+msgid "install.buttonLabel"
+msgstr "Install bridge…"
+
+#. js-lingui-explicit-id
+msgid "install.buttonTooltip"
+msgstr "Install the ACP Assist bridge extension into your LibreOffice"
+
+#. js-lingui-explicit-id
+msgid "install.confirmInstall"
+msgstr "Install the ACP Assist bridge extension into your LibreOffice?\nThis modifies your LibreOffice profile. Only the ACP Assist extension is removed and re-added, but the extension-cache clear (uno_packages/cache and uno_packages.pmap) covers ALL extensions in this profile — LibreOffice rebuilds it on the next launch and re-registers them. Close LibreOffice first if it is running."
+
+#. js-lingui-explicit-id
+msgid "install.downloadBridgeButton"
+msgstr "Download bridge…"
+
+#. js-lingui-explicit-id
+msgid "install.downloadBridgeTitle"
+msgstr "Download the bundled acp-bridge.plugin to install/update the bridge in {app}"
+
+#. js-lingui-explicit-id
+msgid "install.downloadedPrefix"
+msgstr "Downloaded "
+
+#. js-lingui-explicit-id
+msgid "install.downloadedSuffix"
+msgstr " (v{version} — the version this app ships). Then:"
+
+#. js-lingui-explicit-id
+msgid "install.downloadFailed"
+msgstr "Download failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "install.downloadingPlugin"
+msgstr "Downloading bridge plugin…"
+
+#. js-lingui-explicit-id
+msgid "install.editorFallback"
+msgstr "the editor"
+
+#. js-lingui-explicit-id
+msgid "install.euroOfficeStep1"
+msgstr "Extract the downloaded acp-bridge.plugin (it is a plain zip) and copy the extracted folder to {target}. Writing there needs admin/root rights. Euro-Office 9.3.x loads plugins only from this install tree (per-user sdkjs-plugins is ignored, Euro-Office/DesktopEditors#128), so there is no Plugin Manager upload."
+
+#. js-lingui-explicit-id
+msgid "install.euroOfficeStep2"
+msgstr "Fully restart Euro-Office — the Plugins tab appears only once a plugin is present in the install tree. Open the \"ACP Assist Bridge\" plugin from the Plugins tab so it connects (the bridge also auto-starts with the editor)."
+
+#. js-lingui-explicit-id
+msgid "install.euroOfficeStep3"
+msgstr "Keep the plugin tab open while chatting. The bundled .plugin is self-contained (the sdkjs loader shim is vendored under v1/), so no download from onlyoffice.github.io is needed."
+
+#. js-lingui-explicit-id
+msgid "install.extensionInstalled"
+msgstr "Extension installed. Restart LibreOffice, then use menu ACP Assist > Start bridge."
+
+#. js-lingui-explicit-id
+msgid "install.extensionInstalledCacheCleared"
+msgstr "Extension installed. Restart LibreOffice, then use menu ACP Assist > Start bridge. (Package cache cleared so the sidebar deck registers cleanly.)"
+
+#. js-lingui-explicit-id
+msgid "install.gotIt"
+msgstr "Got it"
+
+#. js-lingui-explicit-id
+msgid "install.installFailed"
+msgstr "Install failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "install.installFailedOfficeRunning"
+msgstr "Install failed: the office application is running — see the dialog."
+
+#. js-lingui-explicit-id
+msgid "install.installingExtension"
+msgstr "Installing bridge extension…"
+
+#. js-lingui-explicit-id
+msgid "install.officeClosedInstalling"
+msgstr "LibreOffice closed — installing bridge…"
+
+#. js-lingui-explicit-id
+msgid "install.officeRunningBody"
+msgstr "The bridge installer needs the office fully stopped — closing the last window is not always enough, a background process can remain. Save your documents first: force-quitting discards unsaved changes."
+
+#. js-lingui-explicit-id
+msgid "install.officeRunningStepLinuxExit"
+msgstr "Use File ▸ Exit (Ctrl+Q) in any LibreOffice window."
+
+#. js-lingui-explicit-id
+msgid "install.officeRunningStepLinuxQuickstarter"
+msgstr "No window left but it still reports running? The Quickstarter keeps a background process — in a terminal run: pkill -x soffice.bin"
+
+#. js-lingui-explicit-id
+msgid "install.officeRunningStepMac"
+msgstr "Press Cmd+Q in LibreOffice, or quit \"soffice.bin\" from Activity Monitor."
+
+#. js-lingui-explicit-id
+msgid "install.officeRunningStepWinClose"
+msgstr "Close every LibreOffice window."
+
+#. js-lingui-explicit-id
+msgid "install.officeRunningStepWinTray"
+msgstr "If the LibreOffice icon is still in the system tray, right-click it and choose Quit — or open Task Manager, Details tab, and end \"soffice.bin\"."
+
+#. js-lingui-explicit-id
+msgid "install.officeRunningTitle"
+msgstr "LibreOffice is still running"
+
+#. js-lingui-explicit-id
+msgid "install.officeStillRunning"
+msgstr "The office is still running — close it manually, then retry."
+
+#. js-lingui-explicit-id
+msgid "install.pluginDownloaded"
+msgstr "Bridge plugin downloaded — see the install steps."
+
+#. js-lingui-explicit-id
+msgid "install.pluginInstallTitle"
+msgstr "Install the bridge plugin in {app}"
+
+#. js-lingui-explicit-id
+msgid "install.pluginStep1"
+msgstr "In ONLYOFFICE Desktop Editors open the Plugins tab → Plugin Manager → \"Install plugin manually\" and pick the downloaded acp-bridge.plugin. The same plugin GUID replaces the old version — no editor restart needed."
+
+#. js-lingui-explicit-id
+msgid "install.pluginStep2"
+msgstr "Reopen the \"ACP Assist Bridge\" plugin from the Plugins tab so it reconnects. If it looks connected but this panel disagrees, press Reconnect inside the plugin."
+
+#. js-lingui-explicit-id
+msgid "install.pluginStep3"
+msgstr "Keep the plugin tab open while chatting. For beta versions, download the .plugin asset from the release page instead of this bundled file."
+
+#. js-lingui-explicit-id
+msgid "install.quitFailed"
+msgstr "Quit failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "install.quitNow"
+msgstr "Quit LibreOffice now"
+
+#. js-lingui-explicit-id
+msgid "install.quitting"
+msgstr "Quitting…"
+
+#. js-lingui-explicit-id
+msgid "markdown.blockHidden"
+msgstr "content block hidden — enable “Show full operation log” in the agent settings"
+
+#. js-lingui-explicit-id
+msgid "menu.copy"
+msgstr "Copy"
+
+#. js-lingui-explicit-id
+msgid "menu.cut"
+msgstr "Cut"
+
+#. js-lingui-explicit-id
+msgid "menu.paste"
+msgstr "Paste"
+
+#. js-lingui-explicit-id
+msgid "menu.selectAll"
+msgstr "Select All"
+
+#. js-lingui-explicit-id
+msgid "messages.copied"
+msgstr "✓ Copied"
+
+#. js-lingui-explicit-id
+msgid "messages.copyAction"
+msgstr "Copy text"
+
+#. js-lingui-explicit-id
+msgid "messages.jumpToQuestion"
+msgstr "Jump to question: {preview}"
+
+#. js-lingui-explicit-id
+msgid "messages.quoteAction"
+msgstr "Quote in a new message"
+
+#. js-lingui-explicit-id
+msgid "model.reportedByAgent"
+msgstr "Model reported by the agent: {name} ({value}). Read-only: the agent owns model selection for the ACP session."
+
+#. js-lingui-explicit-id
+msgid "panel.busyText.libreoffice"
+msgstr "talking to LibreOffice…"
+
+#. js-lingui-explicit-id
+msgid "panel.busyText.lyx"
+msgstr "talking to LyX…"
+
+#. js-lingui-explicit-id
+msgid "panel.busyText.onlyoffice"
+msgstr "talking to ONLYOFFICE…"
+
+#. js-lingui-explicit-id
+msgid "panel.busyText.pdf"
+msgstr "reading the PDF…"
+
+#. js-lingui-explicit-id
+msgid "panel.statusMissing.libreoffice"
+msgstr "Bridge not found — open LibreOffice (the bridge starts automatically on launch; menu ACP Assist > Start bridge forces it)"
+
+#. js-lingui-explicit-id
+msgid "panel.statusMissing.lyx"
+msgstr "LyX pipe not found — open LyX with a document"
+
+#. js-lingui-explicit-id
+msgid "panel.statusMissing.onlyoffice"
+msgstr "ONLYOFFICE editor not connected — the bridge auto-starts when the editor opens; if not, open the ACP Assist Bridge plugin from the Plugins tab"
+
+#. js-lingui-explicit-id
+msgid "panel.statusMissing.pdf"
+msgstr "PDF mode needs no editor"
+
+#. js-lingui-explicit-id
+msgid "panel.switcher.pdf"
+msgstr "PDF Review"
+
+#. js-lingui-explicit-id
+msgid "panel.targetApp.auto.hint"
+msgstr "Standard LibreOffice install locations."
+
+#. js-lingui-explicit-id
+msgid "panel.targetApp.auto.label"
+msgstr "Auto-detect (LibreOffice)"
+
+#. js-lingui-explicit-id
+msgid "panel.targetApp.collabora.hint"
+msgstr "Installs the bridge into Collabora Office instead."
+
+#. js-lingui-explicit-id
+msgid "panel.targetApp.euroOffice.hint"
+msgstr "The AGPL ONLYOFFICE fork; the same bridge .plugin works (same window.Asc plugin API)."
+
+#. js-lingui-explicit-id
+msgid "panel.targetApp.onlyoffice.hint"
+msgstr "The bridge plugin is installed via ONLYOFFICE's Plugin Manager."
+
+#. js-lingui-explicit-id
+msgid "panel.targetApp.openoffice.hint"
+msgstr "Installs the bridge into Apache OpenOffice instead (needs its Python-UNO bridge on Windows)."
+
+#. js-lingui-explicit-id
+msgid "pdf.openDialogFilter"
+msgstr "PDF documents"
 
 #. js-lingui-explicit-id
 msgid "pdf.openDialogTitle"
 msgstr "Open a PDF to review"
+
+#. js-lingui-explicit-id
+msgid "pdf.openedInViewer"
+msgstr "Opened {path} in {viewer}"
+
+#. js-lingui-explicit-id
+msgid "pdf.openInViewer"
+msgstr "Open in viewer"
+
+#. js-lingui-explicit-id
+msgid "pdf.openInViewerTooltip"
+msgstr "Open a PDF in the system PDF viewer (picks one from disk if none is open yet)"
+
+#. js-lingui-explicit-id
+msgid "pdf.openViewerFailed"
+msgstr "could not open the viewer: {message}"
+
+#. js-lingui-explicit-id
+msgid "pdf.systemViewer"
+msgstr "the system viewer"
+
+#. js-lingui-explicit-id
+msgid "review.activeDocumentFallback"
+msgstr "the active document"
+
+#. js-lingui-explicit-id
+msgid "review.activeDocumentOption"
+msgstr "active document: {path}"
+
+#. js-lingui-explicit-id
+msgid "review.activePdfFallback"
+msgstr "the active PDF"
+
+#. js-lingui-explicit-id
+msgid "review.attachedOption"
+msgstr "{name} (attached)"
+
+#. js-lingui-explicit-id
+msgid "review.attachedPdfFallback"
+msgstr "the attached PDF"
+
+#. js-lingui-explicit-id
+msgid "review.cardTitle"
+msgstr "Review: {title}"
+
+#. js-lingui-explicit-id
+msgid "review.descriptionBetween"
+msgstr "+"
+
+#. js-lingui-explicit-id
+msgid "review.descriptionEnd"
+msgstr ")."
+
+#. js-lingui-explicit-id
+msgid "review.descriptionLead"
+msgstr "The agent returns a structured review (summary + page-grounded suggestions), validated against a fixed schema. When it finishes you can download the report as a ZIP (flat"
+
+#. js-lingui-explicit-id
+msgid "review.downloadFailed"
+msgstr "download failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "review.downloadReport"
+msgstr "Download report (.zip)"
+
+#. js-lingui-explicit-id
+msgid "review.downloadReportTitle"
+msgstr "report.html (flat, self-contained) + report.json"
+
+#. js-lingui-explicit-id
+msgid "review.enterPathFirst"
+msgstr "Enter a PDF path first."
+
+#. js-lingui-explicit-id
+msgid "review.generateMessage"
+msgstr "Generate a structured review of {label}"
+
+#. js-lingui-explicit-id
+msgid "review.generateMessagePages"
+msgstr "Generate a structured review of {label} (pages {pages})"
+
+#. js-lingui-explicit-id
+msgid "review.includeHistory"
+msgstr "Include this conversation in the review"
+
+#. js-lingui-explicit-id
+msgid "review.jumpFailed"
+msgstr "jump failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "review.noSuggestions"
+msgstr "No suggestions — the agent found no issues in the reviewed pages."
+
+#. js-lingui-explicit-id
+msgid "review.openButton"
+msgstr "Review…"
+
+#. js-lingui-explicit-id
+msgid "review.openedPage"
+msgstr "Opened page {page} in {viewer}"
+
+#. js-lingui-explicit-id
+msgid "review.openPageTitle"
+msgstr "Open this page in the system PDF viewer"
+
+#. js-lingui-explicit-id
+msgid "review.openTooltip"
+msgstr "Generate a structured review of the active PDF"
+
+#. js-lingui-explicit-id
+msgid "review.pageLabel"
+msgstr "Page "
+
+#. js-lingui-explicit-id
+msgid "review.pagesHint"
+msgstr "empty = all pages"
+
+#. js-lingui-explicit-id
+msgid "review.pagesLabel"
+msgstr "Pages"
+
+#. js-lingui-explicit-id
+msgid "review.pagesPlaceholder"
+msgstr "e.g. 1-12,15 or 3,5-8"
+
+#. js-lingui-explicit-id
+msgid "review.pathLabel"
+msgstr "Path"
+
+#. js-lingui-explicit-id
+msgid "review.pathOnDiskOption"
+msgstr "path on disk…"
+
+#. js-lingui-explicit-id
+msgid "review.rebuttalQuestion"
+msgstr "Rebuttal question: {question}"
+
+#. js-lingui-explicit-id
+msgid "review.reviewFailed"
+msgstr "review failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "review.runButton"
+msgstr "Generate review"
+
+#. js-lingui-explicit-id
+msgid "review.sendImages"
+msgstr "Send page images to the agent (slower, more tokens)"
+
+#. js-lingui-explicit-id
+msgid "review.targetLabel"
+msgstr "PDF to review"
+
+#. js-lingui-explicit-id
+msgid "review.title"
+msgstr "Structured review of a PDF"
+
+#. js-lingui-explicit-id
+msgid "review.viewerFallback"
+msgstr "the viewer"
+
+#. js-lingui-explicit-id
+msgid "run.continueButton"
+msgstr "Continue"
+
+#. js-lingui-explicit-id
+msgid "run.continueHint"
+msgstr "Send \"continue\" so the agent applies more edits"
+
+#. js-lingui-explicit-id
+msgid "run.finishedAfterEdits"
+msgstr "Finished after {count, plural, one {# edit} other {# edits}}"
+
+#. js-lingui-explicit-id
+msgid "run.stoppedByUser"
+msgstr "Stopped by user after {count, plural, one {# edit} other {# edits}}"
+
+#. js-lingui-explicit-id
+msgid "run.stoppedEditFailed"
+msgstr "Stopped because an edit failed ({count, plural, one {# earlier edit} other {# earlier edits}} applied)"
+
+#. js-lingui-explicit-id
+msgid "run.stoppedSafetyLimit"
+msgstr "Stopped after the safety limit of {count, plural, one {# edit} other {# edits}} — send \"continue\" for more"
+
+#. js-lingui-explicit-id
+msgid "run.stoppedUnknown"
+msgstr "Stopped ({reason})"
+
+#. js-lingui-explicit-id
+msgid "selection.wordsSelected"
+msgstr "{count, plural, one {# word selected} other {# words selected}}"
+
+#. js-lingui-explicit-id
+msgid "send.notSentSaveDeclined"
+msgstr "Not sent: saving was not accepted."
+
+#. js-lingui-explicit-id
+msgid "settings.agentCommandExamples"
+msgstr "Examples: vibe-acp · copilot --acp · goose acp"
+
+#. js-lingui-explicit-id
+msgid "settings.agentCommandLabel"
+msgstr "Agent"
+
+#. js-lingui-explicit-id
+msgid "settings.autoContinue"
+msgstr "Auto-continue up to the hard cap of 50 edits without asking (token-heavy on long documents)"
+
+#. js-lingui-explicit-id
+msgid "settings.clipboardAuto"
+msgstr "Auto (Wayland + X11)"
+
+#. js-lingui-explicit-id
+msgid "settings.clipboardTransport"
+msgstr "Clipboard transport (Linux)"
+
+#. js-lingui-explicit-id
+msgid "settings.clipboardWayland"
+msgstr "Wayland only (wl-copy)"
+
+#. js-lingui-explicit-id
+msgid "settings.clipboardX11"
+msgstr "X11 only (xclip)"
+
+#. js-lingui-explicit-id
+msgid "settings.keepAwake"
+msgstr "Keep the computer awake while the agent works (long documents)"
+
+#. js-lingui-explicit-id
+msgid "settings.label"
+msgstr "Agent settings"
+
+#. js-lingui-explicit-id
+msgid "settings.maxActions"
+msgstr "Max document edits per message (then it asks \"continue\")"
+
+#. js-lingui-explicit-id
+msgid "settings.showFullHistory"
+msgstr "Show full operation log (content blocks in replies)"
+
+#. js-lingui-explicit-id
+msgid "status.appBusy"
+msgstr "{app} is busy — dismiss any dialog in {app}"
+
+#. js-lingui-explicit-id
+msgid "status.appConnected"
+msgstr "{app} connected"
+
+#. js-lingui-explicit-id
+msgid "status.bridgeNotFound"
+msgstr "Bridge not found — open the editor and start it"
+
+#. js-lingui-explicit-id
+msgid "status.checkingEditor"
+msgstr "checking the editor…"
+
+#. js-lingui-explicit-id
+msgid "status.connectFailed"
+msgstr "failed to connect: {error}"
+
+#. js-lingui-explicit-id
+msgid "status.serverUnreachable"
+msgstr "server unreachable — restart the app"
+
+#. js-lingui-explicit-id
+msgid "status.talkingToEditor"
+msgstr "talking to the editor…"
+
+#. js-lingui-explicit-id
+msgid "stream.noResponse"
+msgstr "(no response)"
+
+#. js-lingui-explicit-id
+msgid "stream.usedTools"
+msgstr "Used {tools}"
+
+#. js-lingui-explicit-id
+msgid "stream.usingTool"
+msgstr "Using {title}…"
+
+#. js-lingui-explicit-id
+msgid "targetApp.label"
+msgstr "Target application"
+
+#. js-lingui-explicit-id
+msgid "toolbar.pinLabel"
+msgstr "Keep this window on top"
+
+#. js-lingui-explicit-id
+msgid "toolbar.pinTooltipDisabled"
+msgstr "Floating disabled (click to enable)"
+
+#. js-lingui-explicit-id
+msgid "toolbar.pinTooltipDisabledShort"
+msgstr "Floating disabled"
+
+#. js-lingui-explicit-id
+msgid "toolbar.pinTooltipEnabled"
+msgstr "Keep this window on top"
+
+#. js-lingui-explicit-id
+msgid "toolbar.reconnectTooltip"
+msgstr "Reconnect: restart the agent session and re-read the document"
+
+#. js-lingui-explicit-id
+msgid "typing.activeTools"
+msgstr "{title} · {count, plural, one {# active} other {# active}}"
+
+#. js-lingui-explicit-id
+msgid "typing.agentThinking"
+msgstr "Agent is thinking"
+
+#. js-lingui-explicit-id
+msgid "typing.elapsedMinutes"
+msgstr "{minutes}m {seconds}s"
+
+#. js-lingui-explicit-id
+msgid "typing.elapsedSeconds"
+msgstr "{count}s"
+
+#. js-lingui-explicit-id
+msgid "typing.hintReading"
+msgstr "Reading the document… {elapsed}"
+
+#. js-lingui-explicit-id
+msgid "typing.hintStillWorking"
+msgstr "Still working… {elapsed}"
+
+#. js-lingui-explicit-id
+msgid "typing.hintThinking"
+msgstr "Thinking… {elapsed}"
+
+#. js-lingui-explicit-id
+msgid "update.checkFailed"
+msgstr "check failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "update.checkForUpdates"
+msgstr "Check for updates"
+
+#. js-lingui-explicit-id
+msgid "update.checking"
+msgstr "checking…"
+
+#. js-lingui-explicit-id
+msgid "update.devBuild"
+msgstr "dev build — no update check"
+
+#. js-lingui-explicit-id
+msgid "update.downloadAction"
+msgstr "Download update"
+
+#. js-lingui-explicit-id
+msgid "update.downloaded"
+msgstr "downloaded — run it to install, then restart the app"
+
+#. js-lingui-explicit-id
+msgid "update.downloadFailed"
+msgstr "download failed: {error}"
+
+#. js-lingui-explicit-id
+msgid "update.downloading"
+msgstr "downloading {name}…"
+
+#. js-lingui-explicit-id
+msgid "update.downloadingProgress"
+msgstr "downloading {name}… {percent}%"
+
+#. js-lingui-explicit-id
+msgid "update.noRelease"
+msgstr "no published release found"
+
+#. js-lingui-explicit-id
+msgid "update.openDownloaded"
+msgstr "Open downloaded file"
+
+#. js-lingui-explicit-id
+msgid "update.openReleasePage"
+msgstr "Open release page"
+
+#. js-lingui-explicit-id
+msgid "update.retry"
+msgstr "Retry"
+
+#. js-lingui-explicit-id
+msgid "update.unknownError"
+msgstr "unknown error"
+
+#. js-lingui-explicit-id
+msgid "update.upToDate"
+msgstr "up to date"
+
+#. js-lingui-explicit-id
+msgid "update.version"
+msgstr "v{version}"
+
+#. js-lingui-explicit-id
+msgid "update.versionAvailable"
+msgstr "v{version} available"
+
+#. js-lingui-explicit-id
+msgid "usage.awaitingReport"
+msgstr "Context usage appears after the agent responds"
+
+#. js-lingui-explicit-id
+msgid "usage.awaitingReportHint"
+msgstr "The context window size and usage become available when the agent reports them."
+
+#. js-lingui-explicit-id
+msgid "usage.detailed"
+msgstr "{used} of {size} context tokens used ({percent}%)"
+
+#. js-lingui-explicit-id
+msgid "usage.detailedWithCost"
+msgstr "{detailed}. Reported cost: {amount} {currency}."
+
+#. js-lingui-explicit-id
+msgid "usage.label"
+msgstr "Context {used}/{size} · {percent}%"
+
+#. js-lingui-explicit-id
+msgid "usage.labelWithCost"
+msgstr "Context {used}/{size} · {percent}% · {amount} {currency}"
+
+#. js-lingui-explicit-id
+msgid "window.titlePortFallback"
+msgstr "(port {port})"

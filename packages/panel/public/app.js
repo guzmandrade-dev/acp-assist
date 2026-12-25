@@ -20,6 +20,7 @@ import {
   docSelect,
   fileInput,
   selectionEl,
+  bridgeBusyText,
   appSelect,
   targetSettingsEl,
   targetAppListEl,
@@ -44,12 +45,13 @@ import {
 } from './status.js';
 import { connect, reconnect, send, newSession } from './conversation.js';
 import { refreshDocuments, refreshSelection } from './documents.js';
+import { applyInstallButtonLocale } from './install.js';
 import './review.js';
 import './pdf.js';
 
 import { setupUpdateRow } from './update.js';
 import { setupChatSearch } from './chat-search.js';
-import { initI18n, t } from './i18n.js';
+import { initI18n, localizeDom, t } from './i18n.js';
 
 // Refresh the editor context (active document tab + selection indicator) only
 // when the user interacts with the composer — never on a timer. Every pipe
@@ -109,9 +111,9 @@ undoBtn.addEventListener('click', async () => {
   if (state.busy || !state.sessionId) return;
   try {
     await withbridgeBusy(api(`/api/session/${state.sessionId}/undo`, { method: 'POST' }));
-    addSystemMessage(`Undo sent to ${APP}`);
+    addSystemMessage(t('feedback.undoSent', 'Undo sent to {app}', { app: APP }));
   } catch (e) {
-    addSystemMessage(`Undo failed: ${e.message}`, true);
+    addSystemMessage(t('feedback.undoFailed', 'Undo failed: {error}', { error: e.message }), true);
   }
 });
 
@@ -137,8 +139,8 @@ pinBtn.addEventListener('click', () => {
   state.followMode = !state.followMode;
   pinBtn.setAttribute('aria-pressed', String(state.followMode));
   pinBtn.title = state.followMode
-    ? 'Keep this window on top'
-    : 'Floating disabled';
+    ? t('toolbar.pinTooltipEnabled', 'Keep this window on top')
+    : t('toolbar.pinTooltipDisabledShort', 'Floating disabled');
   pinBtn.setAttribute('aria-label', pinBtn.title);
   window.electron?.toggleAlwaysOnTop?.();
 });
@@ -153,7 +155,7 @@ function setupAppSwitcher() {
   for (const app of switcher.apps) {
     const opt = document.createElement('option');
     opt.value = app.id;
-    opt.textContent = app.label;
+    opt.textContent = app.labelId ? t(app.labelId, app.label) : app.label;
     appSelect.appendChild(opt);
   }
   appSelect.value = switcher.current;
@@ -172,26 +174,34 @@ function setupAppSwitcher() {
 function setupTargetAppPicker() {
   const targets = CONFIG.targetApps;
   if (!targetSettingsEl || !targetAppListEl || !Array.isArray(targets) || targets.length < 2) return;
-  for (const t of targets) {
+  for (const target of targets) {
     const label = document.createElement('label');
     label.className = 'settings-check';
     const radio = document.createElement('input');
     radio.type = 'radio';
     radio.name = 'target-app';
-    radio.value = t.id;
-    radio.checked = state.targetApp === t.id || (!state.targetApp && t.id === targets[0].id);
+    radio.value = target.id;
+    radio.checked = state.targetApp === target.id || (!state.targetApp && target.id === targets[0].id);
     radio.addEventListener('change', () => {
       if (!radio.checked) return;
-      saveTargetApp(t.id);
-      if (targetAppHintEl) targetAppHintEl.textContent = t.hint ?? '';
+      saveTargetApp(target.id);
+      if (targetAppHintEl) {
+        targetAppHintEl.textContent = target.hintId
+          ? t(target.hintId, target.hint ?? '')
+          : (target.hint ?? '');
+      }
     });
     const small = document.createElement('small');
-    small.textContent = t.label;
+    small.textContent = target.labelId ? t(target.labelId, target.label) : target.label;
     label.append(radio, small);
     targetAppListEl.appendChild(label);
   }
-  const active = targets.find((t) => t.id === (state.targetApp || targets[0].id));
-  if (targetAppHintEl) targetAppHintEl.textContent = active?.hint ?? '';
+  const active = targets.find((target) => target.id === (state.targetApp || targets[0].id));
+  if (targetAppHintEl) {
+    targetAppHintEl.textContent = active?.hintId
+      ? t(active.hintId, active.hint ?? '')
+      : (active?.hint ?? '');
+  }
   targetSettingsEl.hidden = false;
 }
 
@@ -199,6 +209,14 @@ async function start() {
   // Resolve + load the UI locale before first render so t() never shows a
   // half-translated panel (t() falls back to the English source meanwhile).
   await initI18n();
+  localizeDom();
+  if (bridgeBusyText) {
+    bridgeBusyText.textContent = t(
+      CONFIG.busyTextId ?? 'status.talkingToEditor',
+      CONFIG.busyText ?? 'talking to the editor…',
+    );
+  }
+  applyInstallButtonLocale();
   setupChatSearch();
   setupAppSwitcher();
   setupTargetAppPicker();
@@ -217,18 +235,18 @@ async function start() {
     const autoContinueRow = document.getElementById('auto-continue-row');
     if (autoContinueRow) autoContinueRow.hidden = true;
     if (targetSettingsEl) targetSettingsEl.hidden = true;
-    input.placeholder = 'Ask about the PDF — the agent answers in prose. Use Review… for the structured report.';
+    input.placeholder = t('composer.pdfPlaceholder', 'Ask about the PDF — the agent answers in prose. Use Review… for the structured report.');
     const hint = document.getElementById('composer-hint');
-    if (hint) hint.textContent = 'The agent answers in prose — the PDF is never edited. Open in viewer shows the PDF beside this panel.';
+    if (hint) hint.textContent = t('composer.pdfHint', 'The agent answers in prose — the PDF is never edited. Open in viewer shows the PDF beside this panel.');
   }
   if (selectionEl) selectionEl.hidden = true;
   showEmpty();
   stopBtn.style.display = '';
   fileInput.style.display = '';
-  sendBtn.title = 'Send message (Enter)';
-  reconnectBtn.title = 'Reconnect: restart the agent session and re-read the document';
+  sendBtn.title = t('composer.sendTooltip', 'Send message (Enter)');
+  reconnectBtn.title = t('toolbar.reconnectTooltip', 'Reconnect: restart the agent session and re-read the document');
   pinBtn.setAttribute('aria-pressed', 'false');
-  pinBtn.title = 'Floating disabled';
+  pinBtn.title = t('toolbar.pinTooltipDisabledShort', 'Floating disabled');
   cmdEl.addEventListener('blur', saveSettings);
   if (showFullHistoryEl) {
     showFullHistoryEl.addEventListener('change', () => {
@@ -277,7 +295,7 @@ async function start() {
   connect().catch((e) => {
     maybeSetBusyFromError(e);
     if (!state.bridgeBusy) {
-      setStatusText(`failed to connect: ${e.message}`);
+      setStatusText(t('status.connectFailed', 'failed to connect: {error}', { error: e.message }));
       const statusEl = document.getElementById('status');
       statusEl.className = 'status bad';
     }

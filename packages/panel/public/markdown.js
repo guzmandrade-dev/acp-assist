@@ -5,6 +5,7 @@
 // real code blocks.
 
 import { FENCE_STRIP_SRC, FENCE_BLOCK_SRC, state } from './state.js';
+import { t } from './i18n.js';
 
 export function escapeHtml(text) {
   return text
@@ -52,7 +53,7 @@ export function renderAssistantText(full, applied) {
       // placeholder. The raw text stays on div._rawText, so re-enabling
       // the setting re-renders the block in full.
       if (!state.showFullHistory) {
-        html += '<p class="block-hidden">content block hidden &mdash; enable &ldquo;Show full operation log&rdquo; in the agent settings</p>';
+        html += `<p class="block-hidden">${escapeHtml(t('markdown.blockHidden', 'content block hidden — enable “Show full operation log” in the agent settings'))}</p>`;
       } else {
         html += `<pre class="code"><code>${escapeHtml(part.content)}</code></pre>`;
       }

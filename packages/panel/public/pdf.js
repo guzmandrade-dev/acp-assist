@@ -12,6 +12,7 @@ import { CONFIG, state, openViewerBtn, fileInput } from './state.js';
 import { api } from './api.js';
 import { addSystemMessage } from './messages.js';
 import { refreshDocuments } from './documents.js';
+import { t } from './i18n.js';
 
 if (CONFIG.pdfMode && openViewerBtn) {
   openViewerBtn.addEventListener('click', async () => {
@@ -40,9 +41,12 @@ if (CONFIG.pdfMode && openViewerBtn) {
         method: 'POST',
         body: '{}',
       });
-      addSystemMessage(`Opened ${r.path} in ${r.viewer ?? 'the system viewer'}`);
+      addSystemMessage(t('pdf.openedInViewer', 'Opened {path} in {viewer}', {
+        path: r.path,
+        viewer: r.viewer ?? t('pdf.systemViewer', 'the system viewer'),
+      }));
     } catch (e) {
-      addSystemMessage(`could not open the viewer: ${e.message}`, true);
+      addSystemMessage(t('pdf.openViewerFailed', 'could not open the viewer: {message}', { message: e.message }), true);
     }
   });
 }

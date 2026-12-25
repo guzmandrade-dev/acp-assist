@@ -6,6 +6,7 @@
 // leave the badge hidden — the panel never guesses.
 
 import { agentModelEl } from './state.js';
+import { t } from './i18n.js';
 
 /**
  * Show the model the agent reported in the session-info response
@@ -22,8 +23,10 @@ export function updateAgentModel(model) {
     return;
   }
   agentModelEl.textContent = model.name;
-  agentModelEl.title =
-    `Model reported by the agent: ${model.name} (${model.value}). ` +
-    'Read-only: the agent owns model selection for the ACP session.';
+  agentModelEl.title = t(
+    'model.reportedByAgent',
+    'Model reported by the agent: {name} ({value}). Read-only: the agent owns model selection for the ACP session.',
+    { name: model.name, value: model.value },
+  );
   agentModelEl.hidden = false;
 }

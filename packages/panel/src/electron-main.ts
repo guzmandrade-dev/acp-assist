@@ -318,7 +318,7 @@ export function createElectronMain(options: ElectronMainOptions): void {
       const opts = {
         title: tNode('pdf.openDialogTitle', 'Open a PDF to review'),
         properties: ['openFile' as const],
-        filters: [{ name: 'PDF documents', extensions: ['pdf'] }],
+        filters: [{ name: tNode('pdf.openDialogFilter', 'PDF documents'), extensions: ['pdf'] }],
       };
       const result = mainWindow
         ? await dialog.showOpenDialog(mainWindow, opts)
@@ -352,7 +352,7 @@ export function createElectronMain(options: ElectronMainOptions): void {
       // On a port fallback the title carries the actual port — the
       // ONLYOFFICE plugin's port field must point here.
       title: listened.fellBack
-        ? `${options.windowTitle} (port ${listened.port})`
+        ? `${options.windowTitle} ${tNode('window.titlePortFallback', '(port {port})', { port: listened.port })}`
         : options.windowTitle,
       webPreferences: {
         contextIsolation: true,
@@ -369,10 +369,10 @@ export function createElectronMain(options: ElectronMainOptions): void {
     // right-click was dead and users could not paste into the composer.
     mainWindow.webContents.on('context-menu', (_event, params) => {
       Menu.buildFromTemplate([
-        { label: 'Cut', role: 'cut', enabled: params.editFlags.canCut },
-        { label: 'Copy', role: 'copy', enabled: params.editFlags.canCopy },
-        { label: 'Paste', role: 'paste', enabled: params.editFlags.canPaste },
-        { label: 'Select All', role: 'selectAll', enabled: params.editFlags.canSelectAll },
+        { label: tNode('menu.cut', 'Cut'), role: 'cut', enabled: params.editFlags.canCut },
+        { label: tNode('menu.copy', 'Copy'), role: 'copy', enabled: params.editFlags.canCopy },
+        { label: tNode('menu.paste', 'Paste'), role: 'paste', enabled: params.editFlags.canPaste },
+        { label: tNode('menu.selectAll', 'Select All'), role: 'selectAll', enabled: params.editFlags.canSelectAll },
       ]).popup({ window: mainWindow ?? undefined });
     });
     mainWindow.on('closed', () => {

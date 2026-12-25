@@ -14,6 +14,7 @@ import {
 } from './state.js';
 import { api } from './api.js';
 import { addSystemMessage } from './messages.js';
+import { t } from './i18n.js';
 
 import { refreshDocuments } from './documents.js';
 
@@ -27,15 +28,15 @@ export function renderChips() {
     const nameSpan = document.createElement('span');
     nameSpan.className = 'chip-name';
     if (att.converting) {
-      nameSpan.textContent = `Reading ${att.name}…`;
+      nameSpan.textContent = t('attachments.reading', 'Reading {name}…', { name: att.name });
     } else if (att.converted === false) {
-      nameSpan.textContent = `${att.name} (could not read text)`;
+      nameSpan.textContent = t('attachments.couldNotReadText', '{name} (could not read text)', { name: att.name });
     } else {
       nameSpan.textContent = att.name;
     }
     const removeBtn = document.createElement('button');
     removeBtn.className = 'chip-remove';
-    removeBtn.setAttribute('aria-label', 'Remove attachment');
+    removeBtn.setAttribute('aria-label', t('attachments.remove', 'Remove attachment'));
     removeBtn.textContent = '×';
     removeBtn.addEventListener('click', () => removeAttachment(att.id));
     chip.appendChild(nameSpan);
@@ -67,7 +68,7 @@ function uploadFile(file) {
         .then((r) => resolve({ id: r.id, name: r.name, converted: r.converted }))
         .catch(reject);
     };
-    reader.onerror = () => reject(new Error(`could not read ${file.name}`));
+    reader.onerror = () => reject(new Error(t('attachments.readFailed', 'could not read {name}', { name: file.name })));
     reader.readAsDataURL(file);
   });
 }
@@ -99,13 +100,13 @@ fileInput.addEventListener('change', async () => {
         const i = state.pendingAttachments.findIndex((a) => a.id === tempId);
         if (i >= 0) state.pendingAttachments.splice(i, 1);
         renderChips();
-        addSystemMessage(`Opened ${file.name} — ask about it, or use Review… for the structured report.`);
+        addSystemMessage(t('attachments.openedPdf', 'Opened {name} — ask about it, or use Review… for the structured report.', { name: file.name }));
         await refreshDocuments();
       } catch (e) {
         const i = state.pendingAttachments.findIndex((a) => a.id === tempId);
         if (i >= 0) state.pendingAttachments.splice(i, 1);
         renderChips();
-        addSystemMessage(`could not open ${file.name}: ${e.message}`, true);
+        addSystemMessage(t('attachments.openFailed', 'could not open {name}: {error}', { name: file.name, error: e.message }), true);
       }
       continue;
     }
@@ -118,7 +119,7 @@ fileInput.addEventListener('change', async () => {
       if (idx >= 0) state.pendingAttachments[idx] = { ...att, converting: false };
       renderChips();
       if (att.converted === false) {
-        addSystemMessage(`Could not read text from ${file.name}. It was still attached; the agent can try to read it itself.`, true);
+        addSystemMessage(t('attachments.textUnreadable', 'Could not read text from {name}. It was still attached; the agent can try to read it itself.', { name: file.name }), true);
       }
       // PDF mode: an attached PDF becomes the active document immediately
       // (it is the conversation key), not a pending chat attachment.
@@ -131,17 +132,17 @@ fileInput.addEventListener('change', async () => {
           const i = state.pendingAttachments.findIndex((a) => a.id === tempId);
           if (i >= 0) state.pendingAttachments.splice(i, 1);
           renderChips();
-          addSystemMessage(`Opened ${file.name} — ask about it, or use Review… for the structured report.`);
+          addSystemMessage(t('attachments.openedPdf', 'Opened {name} — ask about it, or use Review… for the structured report.', { name: file.name }));
           await refreshDocuments();
         } catch (e2) {
-          addSystemMessage(`could not open ${file.name}: ${e2.message}`, true);
+          addSystemMessage(t('attachments.openFailed', 'could not open {name}: {error}', { name: file.name, error: e2.message }), true);
         }
       }
     } catch (e) {
       const idx = state.pendingAttachments.findIndex((a) => a.id === tempId);
       if (idx >= 0) state.pendingAttachments.splice(idx, 1);
       renderChips();
-      addSystemMessage(`attachment "${file.name}" failed: ${e.message}`, true);
+      addSystemMessage(t('attachments.uploadFailed', 'attachment "{name}" failed: {error}', { name: file.name, error: e.message }), true);
     }
   }
   input.focus();

@@ -8,7 +8,9 @@ export const PANEL_CONFIG: PanelConfig = {
   fenceRe: 'lyx',
   statusKey: 'lyxPipeAvailable',
   statusMissing: 'LyX pipe not found — open LyX with a document',
+  statusMissingId: 'panel.statusMissing.lyx',
   cursorTerm: 'layout',
+  cursorTermId: 'cursorTerm.layout',
   hasSaveConsent: true,
   hasInstallFlow: false,
   hasClipboardTransport: true,
@@ -16,6 +18,7 @@ export const PANEL_CONFIG: PanelConfig = {
   // read dispatches a `copy` LFUN that clobbers the user's clipboard.
   composerRefreshSelection: false,
   busyText: 'talking to LyX…',
+  busyTextId: 'panel.busyText.lyx',
   eventPush: false,
   theme: 'theme-lyx',
 };

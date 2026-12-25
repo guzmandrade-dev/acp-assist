@@ -56,11 +56,11 @@ import {
 export type UnifiedAppId = 'lyx' | 'libreoffice' | 'onlyoffice' | 'pdf';
 
 /** The bundled editor apps + the PDF-review mode, in switcher order. */
-const APP_DEFS: { id: UnifiedAppId; label: string }[] = [
+const APP_DEFS: { id: UnifiedAppId; label: string; labelId?: string }[] = [
   { id: 'libreoffice', label: 'LibreOffice' },
   { id: 'lyx', label: 'LyX' },
   { id: 'onlyoffice', label: 'ONLYOFFICE' },
-  { id: 'pdf', label: 'PDF Review' },
+  { id: 'pdf', label: 'PDF Review', labelId: 'panel.switcher.pdf' },
 ];
 
 const DEFAULT_APP: UnifiedAppId = 'libreoffice';

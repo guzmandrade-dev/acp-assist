@@ -34,6 +34,7 @@ import {
 } from './state.js';
 
 import { api } from './api.js';
+import { t } from './i18n.js';
 
 export const HAS_SAVE_CONSENT = Boolean(CONFIG.hasSaveConsent) && Boolean(consentBackdrop);
 
@@ -72,9 +73,9 @@ const CHOICE_CURRENT = '__current__';
 const CHOICE_NEW = '__new__';
 
 function fmtWhen(ts) {
-  if (!ts) return 'unknown date';
+  if (!ts) return t('consent.unknownDate', 'unknown date');
   const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? 'unknown date' : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? t('consent.unknownDate', 'unknown date') : d.toLocaleString();
 }
 
 function renderSessionChoices(conversations) {
@@ -100,14 +101,14 @@ function renderSessionChoices(conversations) {
   };
 
   if (current) {
-    mk(CHOICE_CURRENT, true, `Continue the current conversation (${current.turnCount} turns)`);
+    mk(CHOICE_CURRENT, true, t('consent.continueCurrent', 'Continue the current conversation ({count, plural, one {# turn} other {# turns}})', { count: current.turnCount }));
   }
   for (const c of previous) {
-    const label = `${fmtWhen(c.lastTimestamp)} — ${c.turnCount} turns — “${c.preview || '…'}”`;
+    const label = t('consent.previousSessionLabel', '{when} — {count, plural, one {# turn} other {# turns}} — “{preview}”', { when: fmtWhen(c.lastTimestamp), count: c.turnCount, preview: c.preview || '…' });
     // The row label ellipsizes visually; the tooltip carries the full text.
     mk(c.file, !current, label, c.preview || label);
   }
-  mk(CHOICE_NEW, !current, 'Start a new conversation');
+  mk(CHOICE_NEW, !current, t('consent.startNew', 'Start a new conversation'));
 }
 
 function selectedChoice() {
@@ -122,19 +123,19 @@ function selectedChoice() {
  */
 function showDocModal(docPath, conversations) {
   return new Promise((resolve) => {
-    if (consentPathEl) consentPathEl.textContent = docPath ?? '(unsaved document)';
+    if (consentPathEl) consentPathEl.textContent = docPath ?? t('documents.unsavedDocument', '(unsaved document)');
 
     // Version-control line: informational; the pill in the status bar keeps
     // showing the non-VCS state persistently.
     if (consentVcsEl) {
       if (state.docVersionControlled === true) {
-        consentVcsEl.textContent =
-          'This document is under version control (Git) — earlier states are recoverable from Git history.';
+        consentVcsEl.textContent = t('consent.vcsControlled',
+          'This document is under version control (Git) — earlier states are recoverable from Git history.');
       } else if (state.docVersionControlled === false) {
-        consentVcsEl.textContent =
-          'This document is NOT in a version-controlled folder (no Git): saving overwrites the file, and a bad edit has no history to recover from. Keeping it in a Git repository (or making manual backups) is strongly recommended.';
+        consentVcsEl.textContent = t('consent.vcsNotControlled',
+          'This document is NOT in a version-controlled folder (no Git): saving overwrites the file, and a bad edit has no history to recover from. Keeping it in a Git repository (or making manual backups) is strongly recommended.');
       } else {
-        consentVcsEl.textContent = 'Version-control status unknown for this document.';
+        consentVcsEl.textContent = t('consent.vcsUnknown', 'Version-control status unknown for this document.');
       }
     }
 
@@ -146,11 +147,13 @@ function showDocModal(docPath, conversations) {
     if (consentHintEl) {
       consentHintEl.textContent =
         state.docVersionControlled === false
-          ? 'Do you accept that this session may save changes to the file? Cancelled by mistake? Reopen this dialog anytime via the “authorize saving” badge in the status bar.'
-          : 'Shown once per document and session.';
+          ? t('consent.hintNonVcs', 'Do you accept that this session may save changes to the file? Cancelled by mistake? Reopen this dialog anytime via the “authorize saving” badge in the status bar.')
+          : t('consent.hintDefault', 'Shown once per document and session.');
     }
     if (consentAcceptBtn) {
-      consentAcceptBtn.textContent = state.docVersionControlled === false ? 'Accept and start' : 'Start';
+      consentAcceptBtn.textContent = state.docVersionControlled === false
+        ? t('consent.acceptAndStart', 'Accept and start')
+        : t('consent.startButton', 'Start');
     }
 
     if (consentBackdrop) consentBackdrop.hidden = false;

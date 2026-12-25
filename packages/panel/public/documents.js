@@ -35,7 +35,9 @@ export async function refreshSelection() {
 
 export function updateDocSelector(active, documents) {
   docSelect.innerHTML = '';
-  docSelect.title = CONFIG.pdfMode ? 'Active PDF' : `Active ${APP} document`;
+  docSelect.title = CONFIG.pdfMode
+    ? t('documents.activePdf', 'Active PDF')
+    : t('documents.activeAppDocument', 'Active {app} document', { app: APP });
   for (const p of documents) {
     const opt = document.createElement('option');
     opt.value = p;
@@ -57,7 +59,7 @@ export async function switchDocument(path) {
         body: JSON.stringify({ path }),
       }),
     );
-    docEl.textContent = r.active ?? '(unsaved document)';
+    docEl.textContent = r.active ?? t('documents.unsavedDocument', '(unsaved document)');
     docEl.title = r.active ?? '';
     setDocInfo(r.active, r.versionControlled);
     // Each document has its own conversation history — after switching,
@@ -68,7 +70,7 @@ export async function switchDocument(path) {
     await refreshSelection();
   } catch (e) {
     maybeSetBusyFromError(e);
-    addSystemMessage(`error: ${e.message}`, true);
+    addSystemMessage(t('feedback.error', 'error: {message}', { message: e.message }), true);
   }
 }
 

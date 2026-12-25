@@ -18,6 +18,7 @@ import {
   updateStatusEl,
   updateActionBtn,
 } from './state.js';
+import { t } from './i18n.js';
 
 /** Last update-check status (also driven by the startup push). */
 let lastStatus = null;
@@ -47,21 +48,21 @@ function hideAction() {
 function renderStatus(status) {
   lastStatus = status;
   if (!status || !status.packaged) {
-    setStatusText(status && status.packaged === false ? 'dev build — no update check' : '');
+    setStatusText(status && status.packaged === false ? t('update.devBuild', 'dev build — no update check') : '');
     hideAction();
     return;
   }
   if (!status.updateAvailable) {
-    setStatusText(status.latest ? 'up to date' : 'no published release found');
+    setStatusText(status.latest ? t('update.upToDate', 'up to date') : t('update.noRelease', 'no published release found'));
     hideAction();
     return;
   }
-  setStatusText(`v${status.latest} available`);
+  setStatusText(t('update.versionAvailable', 'v{version} available', { version: status.latest }));
   if (status.asset) {
-    showAction('Download update', () => void downloadUpdate(status));
+    showAction(t('update.downloadAction', 'Download update'), () => void downloadUpdate(status));
   } else {
     // Linux (or no matching asset): link to the GitHub releases page.
-    showAction('Open release page', () => {
+    showAction(t('update.openReleasePage', 'Open release page'), () => {
       void electronApi().openExternal?.(status.releaseUrl ?? `https://github.com/guzmandrade-dev/acp-assist/releases`);
     });
   }
@@ -72,26 +73,30 @@ async function downloadUpdate(status) {
   if (!asset || !electronApi().downloadUpdate) return;
   if (checkUpdateBtn) checkUpdateBtn.disabled = true;
   hideAction();
-  setStatusText(`downloading ${asset.name}…`);
+  setStatusText(t('update.downloading', 'downloading {name}…', { name: asset.name }));
   const offProgress = electronApi().onUpdaterProgress?.((p) => {
     if (p && !p.done && typeof p.received === 'number') {
       const pct = p.total ? Math.round((p.received / p.total) * 100) : null;
-      setStatusText(`downloading ${asset.name}… ${pct === null ? '' : `${pct}%`}`);
+      setStatusText(pct === null
+        ? t('update.downloading', 'downloading {name}…', { name: asset.name })
+        : t('update.downloadingProgress', 'downloading {name}… {percent}%', { name: asset.name, percent: pct }));
     }
   });
   try {
     const result = await electronApi().downloadUpdate(asset);
     if (result && result.ok && result.path) {
-      setStatusText('downloaded — run it to install, then restart the app');
-      showAction('Open downloaded file', () => {
+      setStatusText(t('update.downloaded', 'downloaded — run it to install, then restart the app'));
+      showAction(t('update.openDownloaded', 'Open downloaded file'), () => {
         void electronApi().openPath?.(result.path);
       });
     } else {
-      setStatusText(`download failed: ${result?.error ?? 'unknown error'}`);
-      showAction('Retry', () => void downloadUpdate(status));
+      setStatusText(t('update.downloadFailed', 'download failed: {error}', {
+        error: result?.error ?? t('update.unknownError', 'unknown error'),
+      }));
+      showAction(t('update.retry', 'Retry'), () => void downloadUpdate(status));
     }
   } catch (e) {
-    setStatusText(`download failed: ${e?.message ?? e}`);
+    setStatusText(t('update.downloadFailed', 'download failed: {error}', { error: e?.message ?? String(e) }));
   } finally {
     offProgress?.();
     if (checkUpdateBtn) checkUpdateBtn.disabled = false;
@@ -102,7 +107,7 @@ export function setupUpdateRow() {
   // Version label: only when the server injected one (packaged unified
   // app; standalone dev hosts leave the row hidden).
   if (CONFIG.version && appVersionRow && appVersionEl) {
-    appVersionEl.textContent = `v${CONFIG.version}`;
+    appVersionEl.textContent = t('update.version', 'v{version}', { version: CONFIG.version });
     appVersionRow.hidden = false;
   } else if (appVersionRow) {
     appVersionRow.hidden = true;
@@ -111,9 +116,9 @@ export function setupUpdateRow() {
   if (checkUpdateBtn && typeof electronApi().checkForUpdates === 'function') {
     checkUpdateBtn.hidden = false;
     checkUpdateBtn.addEventListener('click', () => {
-      setStatusText('checking…');
+      setStatusText(t('update.checking', 'checking…'));
       electronApi().checkForUpdates().then(renderStatus).catch((e) => {
-        setStatusText(`check failed: ${e?.message ?? e}`);
+        setStatusText(t('update.checkFailed', 'check failed: {error}', { error: e?.message ?? String(e) }));
       });
     });
   }

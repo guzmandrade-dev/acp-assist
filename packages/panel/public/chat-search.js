@@ -4,6 +4,8 @@
 // observer keeps matches current across history replay and streamed replies;
 // it is disconnected while highlighting so our own mutations cannot loop.
 
+import { t } from './i18n.js';
+
 /** Return non-overlapping match offsets without interpreting regex syntax. */
 export function findLiteralMatches(text, query) {
   if (!query) return [];
@@ -83,9 +85,15 @@ export function setupChatSearch() {
     }
 
     const query = searchInput.value;
-    const text = !query ? '' : matches.length === 0 ? 'No matches' : `${activeIndex + 1} / ${matches.length}`;
+    const text = !query
+      ? ''
+      : matches.length === 0
+        ? t('chatSearch.noMatches', 'No matches')
+        : t('chatSearch.matchCount', '{current} / {total}', { current: activeIndex + 1, total: matches.length });
     if (countEl.textContent !== text) countEl.textContent = text;
-    const label = matches.length > 0 ? `Match ${activeIndex + 1} of ${matches.length}` : text;
+    const label = matches.length > 0
+      ? t('chatSearch.matchOf', 'Match {current} of {total}', { current: activeIndex + 1, total: matches.length })
+      : text;
     if (countEl.getAttribute('aria-label') !== label) countEl.setAttribute('aria-label', label);
     prevBtn.disabled = matches.length === 0;
     nextBtn.disabled = matches.length === 0;

@@ -121,7 +121,7 @@ function updateScrollTicks() {
         .trim()
         .slice(0, 120);
       tick.title = preview;
-      tick.setAttribute('aria-label', `Jump to question: ${preview}`);
+      tick.setAttribute('aria-label', t('messages.jumpToQuestion', 'Jump to question: {preview}', { preview }));
       tick.addEventListener('click', () => {
         // offsetTop is relative to main's padding box (main is the
         // positioned offsetParent) — the same coordinate space scrollTop
@@ -240,18 +240,18 @@ function attachMessageActions(div, role) {
   const actions = document.createElement('div');
   actions.className = 'msg-actions';
   if (role !== 'system') {
-    actions.appendChild(msgActionButton('quote', 'Quote in a new message', QUOTE_ICON, () => {
+    actions.appendChild(msgActionButton('quote', t('messages.quoteAction', 'Quote in a new message'), QUOTE_ICON, () => {
       const text = messagePlainText(div);
       if (text) quoteIntoComposer(text);
     }));
   }
-  actions.appendChild(msgActionButton('copy', 'Copy text', COPY_ICON, async (btn) => {
+  actions.appendChild(msgActionButton('copy', t('messages.copyAction', 'Copy text'), COPY_ICON, async (btn) => {
     const text = messagePlainText(div);
     if (!text) return;
     await copyTextToClipboard(text);
     const original = btn.innerHTML;
     btn.classList.add('copied');
-    btn.innerHTML = '&#10003; Copied';
+    btn.textContent = t('messages.copied', '✓ Copied');
     setTimeout(() => {
       btn.classList.remove('copied');
       btn.innerHTML = original;

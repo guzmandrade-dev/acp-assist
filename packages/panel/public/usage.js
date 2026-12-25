@@ -1,6 +1,7 @@
 'use strict';
 
 import { contextUsage, contextUsageLabel, contextUsageProgress } from './state.js';
+import { t } from './i18n.js';
 
 function formatTokens(value) {
   if (value < 1000) return String(Math.round(value));
@@ -11,8 +12,8 @@ function formatTokens(value) {
 
 /** Clear stale session data without implying that a new report has arrived. */
 export function resetContextUsage() {
-  contextUsageLabel.textContent = 'Context usage appears after the agent responds';
-  contextUsage.title = 'The context window size and usage become available when the agent reports them.';
+  contextUsageLabel.textContent = t('usage.awaitingReport', 'Context usage appears after the agent responds');
+  contextUsage.title = t('usage.awaitingReportHint', 'The context window size and usage become available when the agent reports them.');
   contextUsageProgress.hidden = true;
   contextUsageProgress.removeAttribute('aria-valuetext');
   contextUsage.removeAttribute('data-usage-state');
@@ -26,11 +27,21 @@ export function updateContextUsage(usage) {
   const percentage = Math.round((used / size) * 100);
   const cost = usage.cost;
   const hasCost = cost && Number.isFinite(cost.amount) && cost.amount >= 0 && cost.currency;
-  const detailed = `${formatTokens(used)} of ${formatTokens(size)} context tokens used (${percentage}%)`;
-  contextUsageLabel.textContent = `Context ${formatTokens(used)}/${formatTokens(size)} · ${percentage}%`;
-  if (hasCost) contextUsageLabel.textContent += ` · ${cost.amount} ${cost.currency}`;
+  const tokens = { used: formatTokens(used), size: formatTokens(size), percent: percentage };
+  const detailed = t('usage.detailed', '{used} of {size} context tokens used ({percent}%)', tokens);
+  contextUsageLabel.textContent = hasCost
+    ? t('usage.labelWithCost', 'Context {used}/{size} · {percent}% · {amount} {currency}', {
+      ...tokens,
+      amount: cost.amount,
+      currency: cost.currency,
+    })
+    : t('usage.label', 'Context {used}/{size} · {percent}%', tokens);
   contextUsage.title = hasCost
-    ? `${detailed}. Reported cost: ${cost.amount} ${cost.currency}.`
+    ? t('usage.detailedWithCost', '{detailed}. Reported cost: {amount} {currency}.', {
+      detailed,
+      amount: cost.amount,
+      currency: cost.currency,
+    })
     : detailed;
   contextUsageProgress.max = 100;
   contextUsageProgress.value = Math.min(100, Math.max(0, percentage));

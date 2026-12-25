@@ -7,18 +7,20 @@
 
 import { state, chat } from './state.js';
 import { scrollToBottomIfNear } from './messages.js';
+import { t } from './i18n.js';
 
 function ensureTypingIndicator() {
   if (!state.typingIndicator) {
-    const t = document.createElement('div');
-    t.className = 'typing';
+    const el = document.createElement('div');
+    el.className = 'typing';
     // Animated three-dot scale-pulse: a visible "the agent is still
     // working" signal during long generations (the text alone pulses
     // subtly).
-    t.innerHTML =
-      '<span class="sr-only">Agent is thinking</span>' +
+    el.innerHTML =
+      '<span class="sr-only"></span>' +
       '<span class="tdots" aria-hidden="true"><i></i><i></i><i></i></span>';
-    state.typingIndicator = t;
+    el.querySelector('.sr-only').textContent = t('typing.agentThinking', 'Agent is thinking');
+    state.typingIndicator = el;
   }
   return state.typingIndicator;
 }
@@ -37,20 +39,22 @@ function ensureTypingIndicator() {
  */
 function formatElapsed(ms) {
   const totalSec = Math.max(1, Math.round(ms / 1000));
-  if (totalSec < 60) return `${totalSec}s`;
-  return `${Math.floor(totalSec / 60)}m ${String(totalSec % 60).padStart(2, '0')}s`;
+  if (totalSec < 60) return t('typing.elapsedSeconds', '{count}s', { count: totalSec });
+  return t('typing.elapsedMinutes', '{minutes}m {seconds}s', {
+    minutes: Math.floor(totalSec / 60),
+    seconds: String(totalSec % 60).padStart(2, '0'),
+  });
 }
 
 function typingHintText() {
   const now = Date.now();
-  const elapsed = state.generationStart ? now - state.generationStart : 0;
-  let text;
+  const elapsed = formatElapsed(state.generationStart ? now - state.generationStart : 0);
   if (!state.agentStart) {
-    text = 'Reading the document…';
-  } else {
-    text = now - state.agentStart < 60_000 ? 'Thinking…' : 'Still working…';
+    return t('typing.hintReading', 'Reading the document… {elapsed}', { elapsed });
   }
-  return `${text} ${formatElapsed(elapsed)}`;
+  return now - state.agentStart < 60_000
+    ? t('typing.hintThinking', 'Thinking… {elapsed}', { elapsed })
+    : t('typing.hintStillWorking', 'Still working… {elapsed}', { elapsed });
 }
 
 /** Refresh the hint line now (also called when the turn's phase flips). */
@@ -66,11 +70,11 @@ export function setTypingHint() {
 }
 
 export function showTyping() {
-  const t = ensureTypingIndicator();
+  const el = ensureTypingIndicator();
   // New assistant bubbles and edit-step boundaries must not strand the clock
   // above the reply. Moving the existing node also preserves its timer/state.
-  if (chat.lastElementChild !== t) chat.appendChild(t);
-  t.hidden = false;
+  if (chat.lastElementChild !== el) chat.appendChild(el);
+  el.hidden = false;
   setTypingHint();
   if (!state.typingTimer) {
     state.typingTimer = setInterval(() => {
@@ -130,14 +134,16 @@ function thoughtSnippet() {
 }
 
 function renderActivity() {
-  const t = ensureTypingIndicator();
+  const el = ensureTypingIndicator();
   const tools = [...activeTools.values()];
   const latestTool = tools.at(-1);
   let snippet = thoughtSnippet();
   if (latestTool) {
-    snippet = latestTool.title + (tools.length > 1 ? ` · ${tools.length} active` : '');
+    snippet = tools.length > 1
+      ? t('typing.activeTools', '{title} · {count, plural, one {# active} other {# active}}', { title: latestTool.title, count: tools.length })
+      : latestTool.title;
   }
-  let line = t.querySelector('.typing-thought');
+  let line = el.querySelector('.typing-thought');
   if (!snippet) {
     line?.remove();
     return;
@@ -149,7 +155,7 @@ function renderActivity() {
     // The sr-only "Agent is thinking" already announces the state; rapidly
     // changing tool/thought text is visual-only to avoid screen-reader spam.
     line.setAttribute('aria-hidden', 'true');
-    t.appendChild(line);
+    el.appendChild(line);
   }
   line.textContent = snippet;
   line.title = snippet;

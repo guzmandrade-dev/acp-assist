@@ -143,6 +143,23 @@ export const PLUGIN_INSTALL_INSTRUCTIONS: readonly string[] = [
   'Keep the plugin tab open while chatting. For beta versions, download the .plugin asset from the release page instead of this bundled file.',
 ];
 
+/** Optional renderer-localization metadata; the string array above remains the API contract. */
+interface InstructionMessage {
+  messageId: string;
+  message: string;
+  values: Record<string, string>;
+}
+
+const PLUGIN_INSTALL_MESSAGES: InstructionMessage[] = [
+  { messageId: 'install.pluginStep1', message: PLUGIN_INSTALL_INSTRUCTIONS[0]!, values: {} },
+  { messageId: 'install.pluginStep2', message: PLUGIN_INSTALL_INSTRUCTIONS[1]!, values: {} },
+  { messageId: 'install.pluginStep3', message: PLUGIN_INSTALL_INSTRUCTIONS[2]!, values: {} },
+];
+
+function formatInstruction({ message, values }: InstructionMessage): string {
+  return message.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+}
+
 /** The bridge plugin's GUID folder name inside an editor's sdkjs-plugins dir. */
 export const BRIDGE_PLUGIN_GUID_DIR = '{7E2F9A41-6B3C-4D58-9E7A-1F4B8C6D2E39}';
 
@@ -194,15 +211,31 @@ export async function detectEuroOfficePluginsDir(): Promise<string | null> {
  * The target path is the detected install-tree dir when found, else
  * per-platform examples.
  */
-export function euroOfficeInstallInstructions(pluginsDir: string | null): string[] {
+function euroOfficeInstallMessages(pluginsDir: string | null): InstructionMessage[] {
   const target = pluginsDir
     ? `${path.join(pluginsDir, BRIDGE_PLUGIN_GUID_DIR)} (on this machine)`
     : `the editors/sdkjs-plugins/ folder of your Euro-Office install — e.g. C:\\Program Files\\Euro-Office\\DesktopEditors\\editors\\sdkjs-plugins\\${BRIDGE_PLUGIN_GUID_DIR} on Windows, /opt/euro-office/DesktopEditors/editors/sdkjs-plugins/${BRIDGE_PLUGIN_GUID_DIR} on Linux — folder name ${BRIDGE_PLUGIN_GUID_DIR}`;
   return [
-    `Extract the downloaded acp-bridge.plugin (it is a plain zip) and copy the extracted folder to ${target}. Writing there needs admin/root rights. Euro-Office 9.3.x loads plugins only from this install tree (per-user sdkjs-plugins is ignored, Euro-Office/DesktopEditors#128), so there is no Plugin Manager upload.`,
-    'Fully restart Euro-Office — the Plugins tab appears only once a plugin is present in the install tree. Open the "ACP Assist Bridge" plugin from the Plugins tab so it connects (the bridge also auto-starts with the editor).',
-    'Keep the plugin tab open while chatting. The bundled .plugin is self-contained (the sdkjs loader shim is vendored under v1/), so no download from onlyoffice.github.io is needed.',
+    {
+      messageId: 'install.euroOfficeStep1',
+      message: 'Extract the downloaded acp-bridge.plugin (it is a plain zip) and copy the extracted folder to {target}. Writing there needs admin/root rights. Euro-Office 9.3.x loads plugins only from this install tree (per-user sdkjs-plugins is ignored, Euro-Office/DesktopEditors#128), so there is no Plugin Manager upload.',
+      values: { target },
+    },
+    {
+      messageId: 'install.euroOfficeStep2',
+      message: 'Fully restart Euro-Office — the Plugins tab appears only once a plugin is present in the install tree. Open the "ACP Assist Bridge" plugin from the Plugins tab so it connects (the bridge also auto-starts with the editor).',
+      values: {},
+    },
+    {
+      messageId: 'install.euroOfficeStep3',
+      message: 'Keep the plugin tab open while chatting. The bundled .plugin is self-contained (the sdkjs loader shim is vendored under v1/), so no download from onlyoffice.github.io is needed.',
+      values: {},
+    },
   ];
+}
+
+export function euroOfficeInstallInstructions(pluginsDir: string | null): string[] {
+  return euroOfficeInstallMessages(pluginsDir).map(formatInstruction);
 }
 
 function registerPluginRoutes(
@@ -227,6 +260,9 @@ function registerPluginRoutes(
       // panel's target-app picker (persisted as the targetApp setting).
       const agentSettings = createAgentSettings(options.settingsDir);
       const targetApp = (await agentSettings.read()).targetApp;
+      const instructionMessages = targetApp === 'euro-office'
+        ? euroOfficeInstallMessages(await detectEuroOfficePluginsDir())
+        : PLUGIN_INSTALL_MESSAGES;
       res.json({
         available,
         path: pluginPath,
@@ -236,9 +272,10 @@ function registerPluginRoutes(
         targetApp: targetApp ?? null,
         // Only claim an update when both versions are known and differ.
         updateNeeded: available && version !== null && connectedVersion !== null && version !== connectedVersion,
-        instructions: targetApp === 'euro-office'
-          ? euroOfficeInstallInstructions(await detectEuroOfficePluginsDir())
-          : PLUGIN_INSTALL_INSTRUCTIONS,
+        // Keep the original string array for existing clients; the optional
+        // descriptors let the panel translate the same instructions.
+        instructions: instructionMessages.map(formatInstruction),
+        instructionMessages,
       });
     }),
   );

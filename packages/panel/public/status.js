@@ -21,6 +21,7 @@ import {
 import { api } from './api.js';
 import { showTyping, hideTyping } from './typing.js';
 import { hideInstallButton, refreshInstallable } from './install.js';
+import { t } from './i18n.js';
 
 export function setStatusText(text) {
   if (statusText) statusText.textContent = text;
@@ -81,7 +82,7 @@ export function setbridgeBusyState(busyState) {
 export function maybeSetBusyFromError(e) {
   if (e && typeof e.message === 'string' && /timeout/i.test(e.message)) {
     setbridgeBusyState(true);
-    setStatusText(`${APP} is busy — dismiss any dialog in ${APP}`);
+    setStatusText(t('status.appBusy', '{app} is busy — dismiss any dialog in {app}', { app: APP }));
   }
 }
 
@@ -102,13 +103,16 @@ export async function refreshStatus() {
     state.bridgeAvailable = Boolean(st[CONFIG.statusKey ?? 'bridgeAvailable']);
     if (state.bridgeAvailable) {
       setbridgeBusyState(false);
-      setStatusText(`${APP} connected`);
+      setStatusText(t('status.appConnected', '{app} connected', { app: APP }));
       // OO: the Download-bridge button stays available while connected
       // (plugin updates are manual reinstalls); LO hides it once bridged.
       if (CONFIG.bridgeDownload) await refreshInstallable();
       else hideInstallButton();
     } else {
-      setStatusText(CONFIG.statusMissing ?? 'Bridge not found — open the editor and start it');
+      setStatusText(t(
+        CONFIG.statusMissingId ?? 'status.bridgeNotFound',
+        CONFIG.statusMissing ?? 'Bridge not found — open the editor and start it',
+      ));
       await refreshInstallable();
     }
     updateStatusClass();
@@ -117,6 +121,6 @@ export async function refreshStatus() {
     state.bridgeAvailable = false;
     state.bridgeBusy = false;
     updateStatusClass();
-    setStatusText('server unreachable — restart the app');
+    setStatusText(t('status.serverUnreachable', 'server unreachable — restart the app'));
   }
 }

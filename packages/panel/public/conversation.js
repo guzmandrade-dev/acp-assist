@@ -42,6 +42,7 @@ import {
 import { updateDocSelector, refreshDocuments, refreshSelection, switchDocument } from './documents.js';
 import { closeEventChannel, openEventChannel } from './events.js';
 import { renderChips } from './attachments.js';
+import { t } from './i18n.js';
 
 /**
  * The feedback line under an assistant reply: what was applied where
@@ -50,81 +51,81 @@ import { renderChips } from './attachments.js';
 export function renderFeedback(msgDiv, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote }) {
   const feedback = document.createElement('div');
   let prefix = '';
-  let undoLabel = 'Undo edit';
+  let undoLabel = t('common.undoEdit', 'Undo edit');
   let showUndo = false;
   const slides = module === 'impress' || module === 'draw';
 
   if (error) {
     feedback.className = 'feedback error';
-    prefix = `Not applied: ${error}`;
+    prefix = t('feedback.notApplied', 'Not applied: {error}', { error });
   } else if (cancelled) {
     feedback.className = 'feedback stopped';
-    prefix = 'Stopped before applying';
+    prefix = t('feedback.stoppedBeforeApplying', 'Stopped before applying');
   } else if (applied === 'none') {
     feedback.className = 'feedback none';
-    prefix = 'Replied in chat — document unchanged';
+    prefix = t('feedback.documentUnchanged', 'Replied in chat — document unchanged');
   } else if (applied) {
     feedback.className = 'feedback applied';
     showUndo = true;
     switch (applied) {
       case 'insert':
-        prefix = `Inserted at the cursor in ${APP}`;
+        prefix = t('feedback.insertedAtCursor', 'Inserted at the cursor in {app}', { app: APP });
         break;
       case 'insert-top':
-        prefix = 'Inserted at the top of the document';
-        undoLabel = 'Undo edit (×2)';
+        prefix = t('feedback.insertedAtTop', 'Inserted at the top of the document');
+        undoLabel = t('feedback.undoEditTwice', 'Undo edit (×2)');
         break;
       case 'insert-after':
         prefix = slides
           ? (target === 0
-              ? 'Inserted a new slide at the very start of the deck'
-              : `Inserted a new slide after s${target ?? '?'} in ${APP}`)
-          : `Inserted after [p${target ?? '?'}] in ${APP}`;
+              ? t('feedback.slideInsertedAtStart', 'Inserted a new slide at the very start of the deck')
+              : t('feedback.slideInsertedAfter', 'Inserted a new slide after s{target} in {app}', { target: target ?? '?', app: APP }))
+          : t('feedback.insertedAfter', 'Inserted after [p{target}] in {app}', { target: target ?? '?', app: APP });
         break;
       case 'insert-before':
-        prefix = `Inserted before [p${target ?? '?'}] in ${APP}`;
+        prefix = t('feedback.insertedBefore', 'Inserted before [p{target}] in {app}', { target: target ?? '?', app: APP });
         break;
       case 'rewrite':
         prefix = slides
-          ? `Replaced the selected frame in ${APP}`
-          : `Replaced the selection in ${APP}`;
+          ? t('feedback.replacedFrame', 'Replaced the selected frame in {app}', { app: APP })
+          : t('feedback.replacedSelection', 'Replaced the selection in {app}', { app: APP });
         break;
       case 'rewrite-slide':
-        prefix = `Replaced slide s${target ?? '?'} in ${APP}`;
+        prefix = t('feedback.replacedSlide', 'Replaced slide s{target} in {app}', { target: target ?? '?', app: APP });
         break;
       case 'write-cells':
-        prefix = `Wrote cells at ${address ?? 'the selection'} in ${APP}`;
+        prefix = t('feedback.wroteCells', 'Wrote cells at {address} in {app}', { address: address ?? t('feedback.theSelection', 'the selection'), app: APP });
         break;
       case 'insert-rows':
-        prefix = `Inserted a row above ${address ?? 'the selection'} in ${APP}`;
+        prefix = t('feedback.insertedRowAbove', 'Inserted a row above {address} in {app}', { address: address ?? t('feedback.theSelection', 'the selection'), app: APP });
         break;
       case 'insert-cols':
-        prefix = `Inserted a column left of ${address ?? 'the selection'} in ${APP}`;
+        prefix = t('feedback.insertedColumnLeft', 'Inserted a column left of {address} in {app}', { address: address ?? t('feedback.theSelection', 'the selection'), app: APP });
         break;
       case 'rewrite-at':
-        prefix = `Replaced [p${target ?? '?'}] in ${APP}`;
+        prefix = t('feedback.replacedAt', 'Replaced [p{target}] in {app}', { target: target ?? '?', app: APP });
         break;
       case 'delete-at':
-        prefix = `Deleted [p${target ?? '.'}] from ${APP}`;
+        prefix = t('feedback.deletedAt', 'Deleted [p{target}] from {app}', { target: target ?? '.', app: APP });
         break;
       case 'merge':
-        prefix = `Merged [p${target ?? '?'}] with [p${target2 ?? '?'}] in ${APP}`;
+        prefix = t('feedback.merged', 'Merged [p{target}] with [p{target2}] in {app}', { target: target ?? '?', target2: target2 ?? '?', app: APP });
         break;
       case 'move':
-        prefix = `Moved [p${target ?? '?'}] to after [p${target2 ?? '?'}] in ${APP}`;
+        prefix = t('feedback.moved', 'Moved [p{target}] to after [p{target2}] in {app}', { target: target ?? '?', target2: target2 ?? '?', app: APP });
         break;
       default:
-        prefix = `Applied ${applied}`;
+        prefix = t('feedback.appliedGeneric', 'Applied {applied}', { applied });
     }
   } else {
     feedback.className = 'feedback none';
-    prefix = 'Replied in chat — document unchanged';
+    prefix = t('feedback.documentUnchanged', 'Replied in chat — document unchanged');
   }
 
   // The server auto-corrects near-miss action tags (typos like
   // "[AACTION:") so the edit still applies; tell the user it happened.
   if (tagNote) {
-    prefix += ` — action tag auto-corrected from “${tagNote}”`;
+    prefix += ` — ${t('feedback.tagAutoCorrected', 'action tag auto-corrected from “{tag}”', { tag: tagNote })}`;
   }
   // Extra server note on an applied edit (e.g. the file-write fallback
   // landed on disk but the editor's reload is still pending).
@@ -142,9 +143,9 @@ export function renderFeedback(msgDiv, { applied, target, target2, address, modu
       if (!state.sessionId || state.busy) return;
       try {
         await withbridgeBusy(api(`/api/session/${state.sessionId}/undo`, { method: 'POST' }));
-        addSystemMessage(`Undo sent to ${APP}`);
+        addSystemMessage(t('feedback.undoSent', 'Undo sent to {app}', { app: APP }));
       } catch (e) {
-        addSystemMessage(`Undo failed: ${e.message}`, true);
+        addSystemMessage(t('feedback.undoFailed', 'Undo failed: {error}', { error: e.message }), true);
       }
     });
     feedback.appendChild(btn);
@@ -202,7 +203,7 @@ async function streamMessageInner(message) {
       // "Stopped before applying" feedback instead of a silent bubble.
       hideTyping();
       state.generationStart = 0;
-      textDiv.innerHTML = '<p>(no response)</p>';
+      textDiv.innerHTML = renderAssistantText(t('stream.noResponse', '(no response)'));
       renderFeedback(div, {
         applied: null, target: null, target2: null, address: null,
         module: null, cancelled: true, error: null,
@@ -317,15 +318,16 @@ async function streamMessageInner(message) {
           hideTyping();
           scheduleLiveRender();
         } else if (payload.tool) {
-          const t = payload.tool;
-          pushToolCall(t);
-          if (t.status === 'completed') {
-            if (!usedTools.includes(t.title)) usedTools.push(t.title);
-            setToolLine(`Used ${usedTools.join(', ')}`);
-          } else if (t.status === 'failed' || t.status === 'cancelled') {
-            setToolLine(`${t.title}: ${t.status}`);
+          const tool = payload.tool;
+          pushToolCall(tool);
+          if (tool.status === 'completed') {
+            if (!usedTools.includes(tool.title)) usedTools.push(tool.title);
+            setToolLine(t('stream.usedTools', 'Used {tools}', { tools: usedTools.join(', ') }));
+          } else if (tool.status === 'failed' || tool.status === 'cancelled') {
+            // Raw agent tool title + internal status enum: intentionally left untranslated.
+            setToolLine(`${tool.title}: ${tool.status}`);
           } else {
-            setToolLine(`Using ${t.title}…`);
+            setToolLine(t('stream.usingTool', 'Using {title}…', { title: tool.title }));
           }
           scrollToBottomIfNear();
         } else if (payload.usage) {
@@ -349,7 +351,7 @@ async function streamMessageInner(message) {
           div._rawText = full;
           div._applied = applied;
           textDiv.innerHTML =
-            renderAssistantText(full, applied) || (started ? '' : '<p>(no response)</p>');
+            renderAssistantText(full, applied) || (started ? '' : renderAssistantText(t('stream.noResponse', '(no response)')));
           renderFeedback(div, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote });
           streamSteps.push({ div, textDiv, text: full, applied, target, target2, address, module, error, cancelled, tagNote });
           const next = addMessage('assistant', '');
@@ -388,11 +390,13 @@ async function streamMessageInner(message) {
           const doc = String(payload.document);
           if (doc !== state.chatDocKey) {
             state.chatDocKey = doc;
+            // '(unsaved)' stays the internal key; only the display label is translated.
             const unsaved = doc === '(unsaved)';
-            docEl.textContent = unsaved ? '(unsaved document)' : doc;
+            const unsavedLabel = t('documents.unsavedDocument', '(unsaved document)');
+            docEl.textContent = unsaved ? unsavedLabel : doc;
             docEl.title = unsaved ? '' : doc;
-            const name = unsaved ? '(unsaved document)' : doc.split(/[\\/]/).pop();
-            addSystemMessage(`Active document is now ${name} — this message works on that file`);
+            const name = unsaved ? unsavedLabel : doc.split(/[\\/]/).pop();
+            addSystemMessage(t('documents.activeChanged', 'Active document is now {name} — this message works on that file', { name }));
           }
         }
       }
@@ -424,12 +428,12 @@ async function streamMessageInner(message) {
   state.generationStart = 0;
   cancelLiveRender();
   if (toolLine) {
-    if (usedTools.length > 0) setToolLine(`Used ${usedTools.join(', ')}`);
+    if (usedTools.length > 0) setToolLine(t('stream.usedTools', 'Used {tools}', { tools: usedTools.join(', ') }));
     else toolLine.remove();
   }
   div._rawText = full; // final raw text for the copy/quote actions
   div._applied = applied;
-  textDiv.innerHTML = renderAssistantText(full, applied) || (started ? '' : '<p>(no response)</p>');
+  textDiv.innerHTML = renderAssistantText(full, applied) || (started ? '' : renderAssistantText(t('stream.noResponse', '(no response)')));
   // The final bubble of a multi-action run is usually the agent's summary
   // continuation (its [ACTION: none] step — the {action: none} frame sets
   // applied = 'none', which is truthy): the run-level note below
@@ -449,18 +453,18 @@ async function streamMessageInner(message) {
     const labels = {
       done: null,
       none: appliedCount > 0
-        ? `Finished after ${appliedCount} edit${appliedCount === 1 ? '' : 's'}`
+        ? t('run.finishedAfterEdits', 'Finished after {count, plural, one {# edit} other {# edits}}', { count: appliedCount })
         : null,
-      cancelled: `Stopped by user after ${appliedCount} edit${appliedCount === 1 ? '' : 's'}`,
-      error: `Stopped because an edit failed (${appliedCount} earlier edit${appliedCount === 1 ? '' : 's'} applied)`,
-      limit: `Stopped after the safety limit of ${appliedCount} edit${appliedCount === 1 ? '' : 's'} — send "continue" for more`,
+      cancelled: t('run.stoppedByUser', 'Stopped by user after {count, plural, one {# edit} other {# edits}}', { count: appliedCount }),
+      error: t('run.stoppedEditFailed', 'Stopped because an edit failed ({count, plural, one {# earlier edit} other {# earlier edits}} applied)', { count: appliedCount }),
+      limit: t('run.stoppedSafetyLimit', 'Stopped after the safety limit of {count, plural, one {# edit} other {# edits}} — send "continue" for more', { count: appliedCount }),
     };
     // 'none'/'done' carry no run note for a plain chat reply — the
     // per-bubble "document unchanged" label already says it.
     const text =
       stopReason === 'none' || stopReason === 'done'
         ? labels.none
-        : labels[stopReason] ?? `Stopped (${stopReason})`;
+        : labels[stopReason] ?? t('run.stoppedUnknown', 'Stopped ({reason})', { reason: stopReason });
     if (text) {
       note.textContent = text;
       if (stopReason === 'limit') {
@@ -468,8 +472,8 @@ async function streamMessageInner(message) {
         // instead of typing the word into the composer.
         const btn = document.createElement('button');
         btn.className = 'continue-btn';
-        btn.textContent = 'Continue';
-        btn.title = 'Send "continue" so the agent applies more edits';
+        btn.textContent = t('run.continueButton', 'Continue');
+        btn.title = t('run.continueHint', 'Send "continue" so the agent applies more edits');
         btn.addEventListener('click', () => {
           void sendText('continue');
         });
@@ -536,13 +540,13 @@ export async function sendText(message) {
           state.pendingAttachments.length = 0;
           renderChips();
         } catch (e2) {
-          if (e2.name !== 'AbortError') addSystemMessage(`error: ${e2.message}`, true);
+          if (e2.name !== 'AbortError') addSystemMessage(t('feedback.error', 'error: {message}', { message: e2.message }), true);
         }
       } else {
-        addSystemMessage('Not sent: saving was not accepted.', true);
+        addSystemMessage(t('send.notSentSaveDeclined', 'Not sent: saving was not accepted.'), true);
       }
     } else {
-      addSystemMessage(`error: ${e.message}`, true);
+      addSystemMessage(t('feedback.error', 'error: {message}', { message: e.message }), true);
     }
   } finally {
     // The three refreshes are independent — run them in parallel instead
@@ -587,12 +591,15 @@ async function doConnect() {
   setDocInfo(info.documentPath, info.versionControlled);
   // PDF mode has no unsaved-document concept — the label says how to open one.
   const emptyDocLabel = CONFIG.pdfMode
-    ? '(no PDF open — attach one with +)'
-    : '(unsaved document)';
+    ? t('documents.noPdfOpen', '(no PDF open — attach one with +)')
+    : t('documents.unsavedDocument', '(unsaved document)');
   docEl.textContent = info.documentPath ?? emptyDocLabel;
   docEl.title = info.documentPath ?? '';
   updateDocSelector(info.documentPath, info.documents ?? []);
   const turns = info.conversation ?? [];
+  const cursorTerm = CONFIG.cursorTermId
+    ? t(CONFIG.cursorTermId, CONFIG.cursorTerm)
+    : (CONFIG.cursorTerm ?? 'style');
   renderConversation(turns);
   if (turns.length === 0) {
     // Fresh conversation: show the quiet empty state, not a chat message.
@@ -601,10 +608,10 @@ async function doConnect() {
     addMessage(
       'assistant',
       info.outline
-        ? `Connected. Cursor ${CONFIG.cursorTerm ?? 'style'}: ${info.layout}. The agent decides itself whether to reply or write into the document.`
+        ? t('connect.connectedWithOutline', 'Connected. Cursor {cursorTerm}: {layout}. The agent decides itself whether to reply or write into the document.', { cursorTerm, layout: info.layout })
         : CONFIG.pdfMode
-          ? 'Connected. Attach a PDF with + (or pick a previous one in the dropdown above), then ask — or press Review… for the structured report.'
-          : `Connected to ${APP} (document unsaved — outline unavailable).`,
+          ? t('connect.connectedPdfMode', 'Connected. Attach a PDF with + (or pick a previous one in the dropdown above), then ask — or press Review… for the structured report.')
+          : t('connect.connectedUnsavedDoc', 'Connected to {app} (document unsaved — outline unavailable).', { app: APP }),
     );
     hideEmpty();
   }
@@ -644,7 +651,7 @@ export async function applyDocIntroChoice(choice) {
       else hideEmpty();
     }
   } catch (e) {
-    addSystemMessage(`error: ${e.message}`, true);
+    addSystemMessage(t('feedback.error', 'error: {message}', { message: e.message }), true);
   }
 }
 
@@ -709,7 +716,7 @@ export async function reconnect() {
   } catch (e) {
     maybeSetBusyFromError(e);
     if (!state.bridgeBusy) {
-      setStatusText(`failed to connect: ${e.message}`);
+      setStatusText(t('status.connectFailed', 'failed to connect: {error}', { error: e.message }));
       statusEl.className = 'status bad';
     }
     const details = document.querySelector('.agent-settings');

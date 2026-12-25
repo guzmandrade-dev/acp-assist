@@ -25,10 +25,14 @@ export interface PanelConfig {
   fenceRe: string;
   /** /api/status field reporting the editor connection. */
   statusKey: string;
-  /** Status line text when the editor is unreachable. */
+  /** Status line text when the editor is unreachable (English fallback). */
   statusMissing: string;
+  /** Explicit catalog id for statusMissing; lets the renderer localize config text. */
+  statusMissingId?: string;
   /** Cursor context word: 'layout' (LyX) | 'style' (LibreOffice). */
   cursorTerm: string;
+  /** Explicit catalog id for the cursor context word. */
+  cursorTermId?: string;
   /** LyX-only: save-consent modal + VCS warning badge. */
   hasSaveConsent: boolean;
   /** LO-only: one-click bridge installer. */
@@ -48,6 +52,8 @@ export interface PanelConfig {
    * dispatch into the editor are in flight (e.g. 'talking to LyX…').
    */
   busyText: string;
+  /** Explicit catalog id for busyText; applied after the renderer catalog loads. */
+  busyTextId?: string;
   /**
    * The server pushes refresh frames (the bridge's /events feed) over a
    * per-session SSE channel; the panel refreshes on them INSTEAD of the
@@ -66,7 +72,14 @@ export interface PanelConfig {
    * `targetApp`. Absent or a single entry = the picker stays hidden
    * (the app has no meaningful target choice).
    */
-  targetApps?: { id: string; label: string; hint?: string }[];
+  targetApps?: {
+    id: string;
+    label: string;
+    hint?: string;
+    /** Optional catalog ids for visible label/hint copy (product names need none). */
+    labelId?: string;
+    hintId?: string;
+  }[];
   /**
    * Unified-app only: this panel instance's app id ('lyx' |
    * 'libreoffice' | 'onlyoffice'). When set, the served index.html
@@ -82,7 +95,7 @@ export interface PanelConfig {
    */
   switcher?: {
     current: string;
-    apps: { id: string; label: string }[];
+    apps: { id: string; label: string; labelId?: string }[];
   };
   /**
    * PDF-review mode (unified app's "PDF Review" entry): the "document"
