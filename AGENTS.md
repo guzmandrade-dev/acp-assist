@@ -181,7 +181,10 @@ Releases are tag-driven; CI does the building. Steps:
   specifiers and panel CSP forbids inline import maps); compiled catalogs are
   copied to `public/locales/*.mjs`. Both are gitignored artifacts from
   `packages/panel/scripts/build-i18n.mjs`, wired into `npm run build -w
-  @acp-assist/panel`. Never edit those generated files.
+  @acp-assist/panel`. Never edit those generated files. The script invokes
+  Lingui's resolved `dist/lingui.js` through `process.execPath`; do not
+  reintroduce `npx`/`npx.cmd` (`execFileSync` produced `spawnSync npx.cmd
+  EINVAL` on both Windows CI jobs, live 2026-12-25).
 - Verification: `i18n-catalog.test.ts` compares every referenced JS/HTML/
   config/descriptor id against all four PO files and checks ICU variables,
   plurals, and edge whitespace; `i18n-node.test.ts` builds the real assets,

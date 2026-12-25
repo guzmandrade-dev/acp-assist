@@ -77,6 +77,17 @@ describe('shared panel assets', () => {
     expect(source).toContain('eventPush');
   });
 
+  it('builds i18n through Node instead of the Windows-fragile npx launcher', async () => {
+    const script = await fs.readFile(
+      path.join(panelPublicDir(), '..', 'scripts', 'build-i18n.mjs'),
+      'utf8',
+    );
+    expect(script).toContain("import.meta.resolve('@lingui/cli')");
+    expect(script).toContain("execFileSync(process.execPath, [linguiCli, 'compile']");
+    expect(script).not.toContain('execFileSync(npx');
+    expect(script).not.toContain("process.platform === 'win32'");
+  });
+
   it('shared css carries both themes and both feature sections', async () => {
     const css = await fs.readFile(path.join(panelPublicDir(), 'style.css'), 'utf8');
     expect(css).toContain('theme-lyx');

@@ -12,10 +12,13 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+// Invoke the CLI with Node directly: spawning npx.cmd with execFileSync
+// fails on Windows (EINVAL), while the JS entry point is cross-platform.
+const cliEntry = fileURLToPath(import.meta.resolve('@lingui/cli'));
+const linguiCli = path.join(path.dirname(cliEntry), 'lingui.js');
 
 // 1. Compile .po catalogs to ESM (config: lingui.config.mjs).
-execFileSync(npx, ['lingui', 'compile'], { cwd: root, stdio: 'inherit' });
+execFileSync(process.execPath, [linguiCli, 'compile'], { cwd: root, stdio: 'inherit' });
 
 // 2. Bundle the Lingui runtime for the bundler-free renderer.
 const coreEntry = fileURLToPath(import.meta.resolve('@lingui/core'));
