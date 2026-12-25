@@ -288,6 +288,9 @@ describe('shared panel assets', () => {
       expect(boot).toContain('window.__ACP_TOKEN__ = "tok-123"');
       expect(boot).toContain('"appName":"TestEditor"');
       expect(boot).toContain('classList.add("theme-test")');
+      // Per-app window title: the boot script assigns config.appTitle to
+      // document.title (Electron follows it after load).
+      expect(boot).toContain('document.title = "TestEditor ACP Assist"');
     } finally {
       server.close();
       await fs.rm(dir, { recursive: true, force: true });

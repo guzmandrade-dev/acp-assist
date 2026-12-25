@@ -147,9 +147,17 @@ export function createPanelBootScript(options: {
   const theme = options.config.theme
     ? `document.documentElement.classList.add(${JSON.stringify(options.config.theme)});`
     : '';
+  // Window/taskbar title per app: the static <title> in index.html carries
+  // only the product name, and Electron follows document.title after load —
+  // without this every window would show the product name regardless of the
+  // active app. appTitle is the per-app title ('LyX ACP Assist', …); a
+  // product rename restyles these strings in each app's panel-config.
+  const title = `document.title = ${JSON.stringify(options.config.appTitle)};`;
   const js =
     `window.__ACP_TOKEN__ = ${JSON.stringify(options.token)};` +
-    `window.__ACP_PANEL_CONFIG__ = ${JSON.stringify(options.config)};${theme}`;
+    `window.__ACP_PANEL_CONFIG__ = ${JSON.stringify(options.config)};` +
+    title +
+    theme;
   return (_req, res) => {
     res.type('application/javascript').send(js);
   };

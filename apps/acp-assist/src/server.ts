@@ -65,6 +65,9 @@ const APP_DEFS: { id: UnifiedAppId; label: string }[] = [
 
 const DEFAULT_APP: UnifiedAppId = 'libreoffice';
 
+/** Valid app ids, exported for launch-flag validation (electron/app-arg.ts). */
+export const UNIFIED_APP_IDS: readonly UnifiedAppId[] = APP_DEFS.map((d) => d.id);
+
 interface SubApp {
   id: UnifiedAppId;
   config: PanelConfig;

@@ -62,6 +62,16 @@ export interface ElectronMainOptions {
    * launch never binds at all — it just focuses the first window.
    */
   listenPort?: number;
+  /**
+   * Optional resolver mapping a process argv array to an app id to open
+   * (the unified app's `--app <id>` launch flag). Used for the initial
+   * window URL and for second-instance launches: a second launch carrying
+   * a valid id focuses the existing window AND switches it to that app.
+   * Absent in the standalone apps (their single-app servers ignore
+   * ?app=). The resolver must validate against a fixed allowlist — the
+   * id is interpolated into a URL (encodeURIComponent'd at the use site).
+   */
+  resolveAppArg?: (argv: string[]) => string | null;
   /** Build the app's Express server (paths under userData provided). */
   createServer: (paths: {
     publicDir: string;
@@ -104,6 +114,9 @@ export function createElectronMain(options: ElectronMainOptions): void {
   );
   let mainWindow: BrowserWindow | null = null;
   let httpServer: import('node:http').Server | null = null;
+  /** Base http URL of the companion server (set in startApp); the
+   * second-instance handler uses it to switch apps on a `--app` launch. */
+  let baseUrl: string | null = null;
   /** When false (default), the window never floats on top; the pin toggle enables it. */
   let followMode = false;
   let focusWatcher: ChildProcess | null = null;
@@ -169,10 +182,18 @@ export function createElectronMain(options: ElectronMainOptions): void {
     });
   }
 
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
+      // A second launch carrying `--app <id>` also switches the existing
+      // window to that app (the shortcut-per-connector flow).
+      const id = options.resolveAppArg?.(argv) ?? null;
+      if (id && baseUrl) {
+        mainWindow
+          .loadURL(`${baseUrl}/?app=${encodeURIComponent(id)}`)
+          .catch(() => undefined);
+      }
     }
   });
 
@@ -221,6 +242,7 @@ export function createElectronMain(options: ElectronMainOptions): void {
       );
     }
     const url = `http://127.0.0.1:${listened.port}`;
+    baseUrl = url;
     console.log(`${options.appName} ACP Assist server at ${url}`);
 
     // Discovery record: external tools (dev drivers, the LO sidebar) read
@@ -328,7 +350,12 @@ export function createElectronMain(options: ElectronMainOptions): void {
         preload: path.join(options.appDistDir, 'preload.cjs'),
       },
     });
-    await mainWindow.loadURL(url);
+    // Launch flag: `--app <id>` opens that app directly; without it the
+    // plain URL lets the server serve the last-used app (active-app.json).
+    const initialApp = options.resolveAppArg?.(process.argv) ?? null;
+    await mainWindow.loadURL(
+      initialApp ? `${url}/?app=${encodeURIComponent(initialApp)}` : url,
+    );
     // Electron shows no context menu unless the app builds one. Without this,
     // right-click was dead and users could not paste into the composer.
     mainWindow.webContents.on('context-menu', (_event, params) => {

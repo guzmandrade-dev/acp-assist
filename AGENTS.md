@@ -122,3 +122,9 @@ Releases are tag-driven; CI does the building. Steps:
   `~/.vibe/config.toml` or the `VIBE_ACTIVE_MODEL` env var — settable per
   app through the existing `env` field of `agent-settings.json`
   (e.g. `"env": { "VIBE_ACTIVE_MODEL": "mistral-5-0-flash" }`).
+
+## Unified app launch flag & per-app window title (added 2026-12-25)
+
+- `apps/acp-assist` accepts `--app <id>` / `--app=<id>` (`lyx` | `libreoffice` | `onlyoffice` | `pdf`). Parser: `src/electron/app-arg.ts` (`parseAppArg`), validated against `UNIFIED_APP_IDS` exported from `src/server.ts`; invalid values are ignored with a warning (logged after `createElectronMain` so the EPIPE guards are already installed). Without the flag the window opens on the **last-used app** — the server already persisted it in `<userData>/active-app.json` (atomic temp+rename writes) and `/` falls back to it.
+- A second launch (single-instance lock) with a valid `--app` focuses the existing window AND switches it to that app — via the optional `resolveAppArg` option in `@acp-assist/panel`'s `createElectronMain` (standalone apps don't pass it).
+- Window title is per app: the panel boot script (`createPanelBootScript`) sets `document.title = config.appTitle` ('LyX ACP Assist', 'PDF Review — ACP Assist', …); Electron follows document.title after load, so the static index.html `<title>` no longer flattens every window to the product name. Known pre-existing quirk, not fixed here: on a port fallback the BrowserWindow constructor title's port suffix is likewise overridden by document.title after load.

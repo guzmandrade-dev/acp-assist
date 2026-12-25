@@ -2,7 +2,8 @@
  * Electron main (thin) for the unified ACP Assist app: everything shared
  * lives in @acp-assist/panel createElectronMain; this file only supplies
  * the unified specifics — all three editor process names are watched for
- * the float-on-top follow, and the server is the multi-app dispatcher.
+ * the float-on-top follow, the server is the multi-app dispatcher, and
+ * the `--app <id>` launch flag (app-arg.ts) opens a specific bundled app.
  */
 
 import fs from 'node:fs';
@@ -14,8 +15,9 @@ import {
   writeCompanionRecord,
   removeCompanionRecord,
 } from 'libreoffice-acp-assist/dist/bridge/client.js';
-import { createServer } from '../server.js';
+import { createServer, UNIFIED_APP_IDS } from '../server.js';
 import { initUpdater } from './updater.js';
+import { parseAppArg } from './app-arg.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -85,6 +87,10 @@ createElectronMain({
   // to the companion and cannot read a discovery record (its panel has
   // a port field; 8790 is the packaged default).
   listenPort: 8790,
+  // `--app <id>` launch flag (parsed in app-arg.ts): opens that bundled
+  // app directly; a second launch with the flag also switches the existing
+  // window. Without the flag the server serves the last-used app.
+  resolveAppArg: parseAppArg,
   createServer: (paths) =>
     createServer({
       publicDir: paths.publicDir,
@@ -114,6 +120,18 @@ createElectronMain({
     }),
   removeRecord: () => removeCompanionRecord(),
 });
+
+// Warn on an invalid --app value. Placed AFTER createElectronMain so
+// guardConsoleStreams() has already installed the EPIPE guards — a
+// packaged GUI launch can leave stdout attached to a dead pipe.
+if (
+  !parseAppArg(process.argv) &&
+  process.argv.some((a) => a === '--app' || a.startsWith('--app='))
+) {
+  console.warn(
+    `acp-assist: ignoring invalid --app value; expected one of: ${UNIFIED_APP_IDS.join(', ')}`,
+  );
+}
 
 // Release-update check + asset download (GitHub releases; Linux links
 // to the releases page instead of downloading). Packaged builds only.

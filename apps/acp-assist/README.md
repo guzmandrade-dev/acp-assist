@@ -33,11 +33,18 @@ in `resources/`.
   app-scoped bearer token (`<app>:<raw>`), so every `/api/*` request is
   dispatched to the selected app's sub-server (which re-validates the
   raw token with its own guard).
+- Launch flag: `--app <id>` (or `--app=<id>`), `id` one of `lyx`,
+  `libreoffice`, `onlyoffice`, `pdf`, opens that app directly — this is
+  what per-connector desktop shortcuts pass. Without the flag the panel
+  opens on the **last-used app** (persisted in `active-app.json`); an
+  invalid value is ignored with a warning. The window title follows the
+  active app.
 - The ONLYOFFICE in-editor plugin connects OUT to a well-known port
   (default **8790**) over the pre-auth `/bridge/*` endpoints, which the
   host always routes to the ONLYOFFICE sub-server (loopback-only).
-- The app is single-instance: a second launch just focuses the existing
-  window. If port 8790 is already taken by a *foreign* process, the server
+- The app is single-instance: a second launch focuses the existing
+  window — and when it carries a valid `--app <id>`, also switches the
+  window to that app. If port 8790 is already taken by a *foreign* process, the server
   falls back to an OS-assigned port — the actual port is shown in the
   window title, logged, and written to the discovery record; point the
   plugin's port field at it.
