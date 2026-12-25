@@ -1,6 +1,6 @@
-# LyX ACP Assist
+# Escribidore — LyX
 
-<img src="public/logo.svg" width="96" alt="LyX ACP Assist logo" align="right" />
+<img src="public/logo.svg" width="96" alt="Escribidore — LyX logo" align="right" />
 
 A Copilot-for-Word-style LLM assistant for [LyX](https://www.lyx.org/) — a floating
 companion panel that reads your document, chats, and writes **directly into the live
@@ -12,7 +12,7 @@ LyX stays the editor. This app is a quiet chat surface plus a context provider t
 floats beside the document.
 
 > **Note (v1.6.0+):** releases ship only the unified
-> **[ACP Assist](../../apps/acp-assist)** app — one installer for LyX,
+> **[Escribidore](../../apps/acp-assist)** app — one installer for LyX,
 > LibreOffice, and ONLYOFFICE. This workspace remains for development,
 > testing, and documentation; `npm start` / `npm run package` still work
 > here for development builds.
@@ -59,7 +59,7 @@ mis-targeted paste is refused, never applied.
 
 ### Master documents and chapters
 
-ACP Assist follows LyX's **active buffer**. In a master document, double-click a
+Escribidore follows LyX's **active buffer**. In a master document, double-click a
 chapter in LyX's outline to open it in its own tab; the panel then reads and
 addresses that chapter. `[pN]` addresses and edits always belong to the active
 file, never implicitly to another child.

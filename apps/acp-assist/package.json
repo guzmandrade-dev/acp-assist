@@ -1,7 +1,7 @@
 {
   "name": "acp-assist-unified",
   "version": "1.24.0",
-  "description": "ACP Assist: ONE companion app bundling the LyX, LibreOffice, and ONLYOFFICE assistants with an in-app switcher.",
+  "description": "Escribidore: ONE companion app bundling the LyX, LibreOffice, and ONLYOFFICE assistants with an in-app switcher.",
   "author": {
     "name": "guzmandrade-dev",
     "email": "117118816+guzmandrade-dev@users.noreply.github.com"
@@ -50,7 +50,7 @@
   },
   "build": {
     "appId": "com.guzma.acp-assist",
-    "productName": "ACP Assist",
+    "productName": "Escribidore",
     "directories": {
       "output": "dist-release"
     },

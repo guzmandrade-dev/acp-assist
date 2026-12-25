@@ -1,4 +1,4 @@
-# ONLYOFFICE ACP Assist
+# Escribidore — ONLYOFFICE
 
 A Copilot-for-Office-style AI assistant for [ONLYOFFICE Desktop
 Editors](https://www.onlyoffice.com/desktop.aspx) — a floating companion
@@ -12,7 +12,7 @@ ONLYOFFICE stays the editor. The app is a chat surface plus a context
 provider, and every edit is one labeled, one-undo-step transaction.
 
 > **Note (v1.6.0+):** releases ship only the unified
-> **[ACP Assist](../../apps/acp-assist)** app — one installer for LyX,
+> **[Escribidore](../../apps/acp-assist)** app — one installer for LyX,
 > LibreOffice, and ONLYOFFICE (the release also attaches
 > `acp-bridge.plugin` for the editor-side install). This workspace remains
 > for development, testing, and documentation; `npm start` /
@@ -207,8 +207,8 @@ Shared code (ACP client, companion core, attachment conversion,
 chat-history persistence, restart replay, the panel) lives in the
 workspace packages [`@acp-assist/core`](../../packages/core) and
 [`@acp-assist/panel`](../../packages/panel) at the monorepo root. The
-sibling apps [LyX ACP Assist](../lyx) and
-[LibreOffice ACP Assist](../libreoffice) use the same architecture.
+sibling apps [Escribidore — LyX](../lyx) and
+[Escribidore — LibreOffice](../libreoffice) use the same architecture.
 
 Status, decisions, and verified technical facts live in
 [AGENTS.md](AGENTS.md).

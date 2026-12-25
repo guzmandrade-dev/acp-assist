@@ -4,7 +4,7 @@ import type { PanelConfig } from '@acp-assist/panel';
 
 export const PANEL_CONFIG: PanelConfig = {
   appName: 'LyX',
-  appTitle: 'LyX ACP Assist',
+  appTitle: 'Escribidore — LyX',
   fenceRe: 'lyx',
   statusKey: 'lyxPipeAvailable',
   statusMissing: 'LyX pipe not found — open LyX with a document',

@@ -14,7 +14,7 @@ import { PANEL_CONFIG } from '../panel-config.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 createElectronMain({
-  windowTitle: 'ONLYOFFICE ACP Assist',
+  windowTitle: 'Escribidore — ONLYOFFICE',
   appName: 'ONLYOFFICE',
   // Per-app userData (Roaming/ONLYOFFICE ACP Assist) so history never
   // cross-seeds with the LyX / LibreOffice apps.

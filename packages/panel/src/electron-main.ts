@@ -243,7 +243,7 @@ export function createElectronMain(options: ElectronMainOptions): void {
     }
     const url = `http://127.0.0.1:${listened.port}`;
     baseUrl = url;
-    console.log(`${options.appName} ACP Assist server at ${url}`);
+    console.log(`${options.appName} server at ${url}`);
 
     // Discovery record: external tools (dev drivers, the LO sidebar) read
     // the port + API bearer token from it.

@@ -15,7 +15,7 @@ import { PANEL_CONFIG } from '../panel-config.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 createElectronMain({
-  windowTitle: 'LyX ACP Assist',
+  windowTitle: 'Escribidore — LyX',
   appName: 'LyX',
   // Per-app userData (Roaming/lyx-acp-assist) — unpackaged runs would
   // otherwise share Electron's default folder with the LO app (see the

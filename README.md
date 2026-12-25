@@ -1,9 +1,9 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/logo-acp-dark.svg">
-    <img src="docs/logo-acp.svg" alt="ACP" height="40">
+    <img src="docs/logo-acp.svg" alt="Escribidore" height="40">
   </picture>
-  Assist
+  Escribidore
 </h1>
 
 [![Tests](https://github.com/guzmandrade-dev/acp-assist/actions/workflows/test.yml/badge.svg)](https://github.com/guzmandrade-dev/acp-assist/actions/workflows/test.yml)
@@ -15,7 +15,7 @@
 [Download](https://github.com/guzmandrade-dev/acp-assist/releases) ·
 [Documentation](#documentation)**
 
-ACP Assist is one floating desktop companion for **LyX, LibreOffice,
+Escribidore is one floating desktop companion for **LyX, LibreOffice,
 ONLYOFFICE, and structured PDF review**. It reads the active document, chats,
 and—outside PDF mode—writes through the editor's own APIs. Reasoning is
 delegated to an external agent over the
@@ -34,7 +34,7 @@ document keeps its own conversation history.
 
 ## Install and set up
 
-1. Download **ACP Assist** for Windows, macOS, or Linux from
+1. Download **Escribidore** for Windows, macOS, or Linux from
    [Releases](https://github.com/guzmandrade-dev/acp-assist/releases).
    Releases include NSIS/portable/ZIP packages on Windows, DMG/ZIP on macOS,
    and AppImage/DEB/RPM/tar.gz on Linux.
@@ -44,7 +44,7 @@ document keeps its own conversation history.
 3. Complete the one-time editor setup in the relevant guide below. The
    release also provides `acp-bridge.oxt` for LibreOffice and
    `acp-bridge.plugin` for ONLYOFFICE; both are bundled with the app.
-4. Open a saved document, choose its mode in ACP Assist, and start chatting.
+4. Open a saved document, choose its mode in Escribidore, and start chatting.
 
 Node.js is **not** required to run a packaged release.
 

@@ -1,5 +1,5 @@
 /**
- * Electron main (thin) for the unified ACP Assist app: everything shared
+ * Electron main (thin) for the unified Escribidore app: everything shared
  * lives in @acp-assist/panel createElectronMain; this file only supplies
  * the unified specifics — all three editor process names are watched for
  * the float-on-top follow, the server is the multi-app dispatcher, and
@@ -49,14 +49,14 @@ function ensureLinuxDesktopEntry(): void {
     const entry = [
       '[Desktop Entry]',
       'Type=Application',
-      'Name=ACP Assist',
+      'Name=Escribidore',
       `Exec=${process.execPath} --no-sandbox %U`,
       'Terminal=false',
       `Icon=${desktopName}`,
       // Matches Electron's app_id (desktopName) so taskbars group the
       // running window with this launcher (KDE Plasma, GNOME Shell).
       `StartupWMClass=${desktopName}`,
-      `Comment=${pkg.description ?? 'ACP Assist'}`,
+      `Comment=${pkg.description ?? 'Escribidore'}`,
       'Categories=Office;',
       '',
     ].join('\n');
@@ -72,8 +72,8 @@ function ensureLinuxDesktopEntry(): void {
 }
 
 createElectronMain({
-  windowTitle: 'ACP Assist',
-  appName: 'ACP Assist',
+  windowTitle: 'Escribidore',
+  appName: 'Escribidore',
   // One userData dir for the unified app; per-app histories live in
   // subdirectories of it (see the unified server).
   userDataDirName: 'acp-assist',

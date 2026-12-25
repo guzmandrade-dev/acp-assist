@@ -150,8 +150,8 @@ export function createPanelBootScript(options: {
   // Window/taskbar title per app: the static <title> in index.html carries
   // only the product name, and Electron follows document.title after load —
   // without this every window would show the product name regardless of the
-  // active app. appTitle is the per-app title ('LyX ACP Assist', …); a
-  // product rename restyles these strings in each app's panel-config.
+  // active app. appTitle is the per-app title ('Escribidore — LyX', …);
+  // the product name lives in these per-app panel-config strings.
   const title = `document.title = ${JSON.stringify(options.config.appTitle)};`;
   const js =
     `window.__ACP_TOKEN__ = ${JSON.stringify(options.token)};` +

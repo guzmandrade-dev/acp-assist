@@ -55,7 +55,7 @@ export function createStandaloneServer(options: StandaloneServerOptions): void {
   const httpServer = server.listen(port, '127.0.0.1', () => {
     const address = httpServer.address();
     const actual = typeof address === 'object' && address ? address.port : port;
-    console.log(`${options.appName} ACP Assist dev server at http://127.0.0.1:${actual}`);
+    console.log(`${options.appName} dev server at http://127.0.0.1:${actual}`);
     options
       .writeRecord({
         url: `http://127.0.0.1:${actual}`,

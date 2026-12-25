@@ -59,7 +59,7 @@ async function getStatusWithHost(route: string, host: string): Promise<number> {
   });
 }
 
-describe('unified ACP Assist server', () => {
+describe('unified Escribidore server', () => {
   it('serves the panel for an explicit ?app= and scopes the boot token to it', async () => {
     const res = await fetch(`${base}/?app=lyx`);
     expect(res.status).toBe(200);

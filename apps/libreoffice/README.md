@@ -1,4 +1,4 @@
-# LibreOffice ACP Assist
+# Escribidore — LibreOffice
 
 A Copilot-for-Office-style AI assistant for [LibreOffice](https://www.libreoffice.org/)
 — a floating companion panel that reads your document, chats, and writes
@@ -11,7 +11,7 @@ LibreOffice stays the editor. The app is a chat surface plus a context
 provider, and every edit is one labeled, one-click-undoable transaction.
 
 > **Note (v1.6.0+):** releases ship only the unified
-> **[ACP Assist](../../apps/acp-assist)** app — one installer for LyX,
+> **[Escribidore](../../apps/acp-assist)** app — one installer for LyX,
 > LibreOffice, and ONLYOFFICE. This workspace remains for development,
 > testing, and documentation; `npm start` / `npm run package` still work
 > here for development builds.
@@ -227,7 +227,7 @@ Shared code (ACP client, attachment conversion, chat-history persistence,
 restart replay, the panel) lives in the workspace packages
 [`@acp-assist/core`](../../packages/core) and
 [`@acp-assist/panel`](../../packages/panel) at the monorepo root. The
-sibling app [LyX ACP Assist](../lyx) uses the same architecture.
+sibling app [Escribidore — LyX](../lyx) uses the same architecture.
 
 Status, decisions, and verified technical facts live in
 [AGENTS.md](AGENTS.md).

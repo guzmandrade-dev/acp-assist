@@ -4,7 +4,7 @@ import type { PanelConfig } from '@acp-assist/panel';
 
 export const PANEL_CONFIG: PanelConfig = {
   appName: 'ONLYOFFICE',
-  appTitle: 'ONLYOFFICE ACP Assist',
+  appTitle: 'Escribidore — ONLYOFFICE',
   fenceRe: '(?:writer|calc|impress)',
   statusKey: 'bridgeAvailable',
   statusMissing:

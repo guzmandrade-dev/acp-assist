@@ -34,23 +34,23 @@ describe('compareVersions', () => {
 });
 
 const ASSETS = [
-  { name: 'ACP Assist Setup 1.17.0.exe', browser_download_url: 'https://x/setup.exe', size: 100 },
-  { name: 'ACP Assist 1.17.0.exe', browser_download_url: 'https://x/portable.exe', size: 90 },
-  { name: 'ACP Assist-1.17.0.dmg', browser_download_url: 'https://x/app.dmg', size: 200 },
-  { name: 'ACP Assist-1.17.0-mac.zip', browser_download_url: 'https://x/app.zip', size: 180 },
-  { name: 'ACP Assist-1.17.0.AppImage', browser_download_url: 'https://x/app.AppImage', size: 300 },
+  { name: 'Escribidore Setup 1.17.0.exe', browser_download_url: 'https://x/setup.exe', size: 100 },
+  { name: 'Escribidore 1.17.0.exe', browser_download_url: 'https://x/portable.exe', size: 90 },
+  { name: 'Escribidore-1.17.0.dmg', browser_download_url: 'https://x/app.dmg', size: 200 },
+  { name: 'Escribidore-1.17.0-mac.zip', browser_download_url: 'https://x/app.zip', size: 180 },
+  { name: 'Escribidore-1.17.0.AppImage', browser_download_url: 'https://x/app.AppImage', size: 300 },
   { name: 'acp-bridge.oxt', browser_download_url: 'https://x/bridge.oxt', size: 10 },
 ];
 
 describe('pickAsset', () => {
   it('prefers the nsis setup exe on Windows over the portable exe', () => {
     const a = pickAsset(ASSETS, 'win32');
-    expect(a?.name).toBe('ACP Assist Setup 1.17.0.exe');
+    expect(a?.name).toBe('Escribidore Setup 1.17.0.exe');
   });
   it('prefers the dmg on macOS, falling back to the zip', () => {
-    expect(pickAsset(ASSETS, 'darwin')?.name).toBe('ACP Assist-1.17.0.dmg');
+    expect(pickAsset(ASSETS, 'darwin')?.name).toBe('Escribidore-1.17.0.dmg');
     const noDmg = ASSETS.filter((a) => !a.name.endsWith('.dmg'));
-    expect(pickAsset(noDmg, 'darwin')?.name).toBe('ACP Assist-1.17.0-mac.zip');
+    expect(pickAsset(noDmg, 'darwin')?.name).toBe('Escribidore-1.17.0-mac.zip');
   });
   it('returns null on Linux (link to the releases page instead)', () => {
     expect(pickAsset(ASSETS, 'linux')).toBeNull();
@@ -73,7 +73,7 @@ describe('buildCheckResult', () => {
     const r = buildCheckResult('1.16.0', release, 'win32');
     expect(r.updateAvailable).toBe(true);
     expect(r.latest).toBe('1.17.0');
-    expect(r.asset?.name).toBe('ACP Assist Setup 1.17.0.exe');
+    expect(r.asset?.name).toBe('Escribidore Setup 1.17.0.exe');
     expect(r.assetSkipReason).toBeNull();
     expect(r.releaseUrl).toContain('/tag/v1.17.0');
   });

@@ -16,7 +16,7 @@ import { PANEL_CONFIG } from '../panel-config.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 createElectronMain({
-  windowTitle: 'LibreOffice ACP Assist',
+  windowTitle: 'Escribidore — LibreOffice',
   appName: 'LibreOffice',
   // Per-app userData (Roaming/LibreOffice ACP Assist) — unpackaged runs
   // would otherwise share Electron's default folder with the LyX app

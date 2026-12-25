@@ -60,7 +60,7 @@ export interface PdfBackendOptions {
 /** Panel config for the PDF-review mode (unified app's pdf entry). */
 export const PDF_PANEL_CONFIG: PanelConfig = {
   appName: 'PDF',
-  appTitle: 'PDF Review — ACP Assist',
+  appTitle: 'Escribidore — PDF Review',
   fenceRe: 'pdf',
   statusKey: 'pdfMode',
   statusMissing: 'PDF mode needs no editor',

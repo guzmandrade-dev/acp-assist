@@ -4,7 +4,7 @@ import type { PanelConfig } from '@acp-assist/panel';
 
 export const PANEL_CONFIG: PanelConfig = {
   appName: 'LibreOffice',
-  appTitle: 'LibreOffice ACP Assist',
+  appTitle: 'Escribidore — LibreOffice',
   fenceRe: '(?:writer|calc|impress)',
   statusKey: 'bridgeAvailable',
   statusMissing: 'Bridge not found — open LibreOffice (the bridge starts automatically on launch; menu ACP Assist > Start bridge forces it)',

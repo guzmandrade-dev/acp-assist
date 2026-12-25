@@ -1,5 +1,5 @@
 /**
- * Unified ACP Assist server: ONE Express host running the LyX,
+ * Unified Escribidore server: ONE Express host running the LyX,
  * LibreOffice, ONLYOFFICE, and PDF-review backends side by side, with one
  * app active in the panel at a time.
  *

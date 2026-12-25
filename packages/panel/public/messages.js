@@ -66,7 +66,7 @@ function showEmpty() {
     logo.alt = '';
     const name = document.createElement('div');
     name.className = 'empty-name';
-    name.textContent = CONFIG.appTitle ?? APP + ' ACP Assist';
+    name.textContent = CONFIG.appTitle ?? APP + ' Escribidore';
     const hint = document.createElement('div');
     hint.textContent =
       'Select text in ' + APP + ' or type a request. The agent will reply here or write directly into the document.';

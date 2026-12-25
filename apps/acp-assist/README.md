@@ -1,4 +1,4 @@
-# ACP Assist (unified)
+# Escribidore (unified)
 
 **One installer, three editors plus PDF review.** This app bundles the LyX,
 LibreOffice, and ONLYOFFICE companions into a single application with an
@@ -12,7 +12,7 @@ switching never mixes conversations.
 
 Since v1.6.0 this is the **only app that is packaged and released**: each
 [GitHub release](https://github.com/guzmandrade-dev/acp-assist/releases)
-ships the ACP Assist installers for Windows, macOS, and Linux, plus the
+ships the Escribidore installers for Windows, macOS, and Linux, plus the
 bridge files (`acp-bridge.oxt` for LibreOffice, `acp-bridge.plugin` for
 ONLYOFFICE) for editor-side install — the installers bundle copies of both
 in `resources/`.
