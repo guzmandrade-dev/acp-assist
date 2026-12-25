@@ -89,6 +89,16 @@ export function readAgentSettingsBody(body: unknown): Partial<AgentSettings> {
     const targetApp = b.targetApp.trim().slice(0, 64);
     if (targetApp) out.targetApp = targetApp;
   }
+  if (typeof b.locale === 'string') {
+    const locale = b.locale.trim();
+    // Empty is the explicit "Auto" choice and must survive the PUT merge.
+    // Otherwise accept BCP-47-ish tags only; localeChain applies the final
+    // sanitization and regional -> base -> en fallback at the use site.
+    if (!locale) out.locale = '';
+    else if (locale.length <= 64 && /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(locale)) {
+      out.locale = locale.replace(/_/g, '-');
+    }
+  }
   if (typeof b.showFullHistory === 'boolean') out.showFullHistory = b.showFullHistory;
   if (typeof b.keepAwakeWhileBusy === 'boolean') out.keepAwakeWhileBusy = b.keepAwakeWhileBusy;
   if (b.clipboardTransport === 'auto' || b.clipboardTransport === 'wayland' || b.clipboardTransport === 'x11') {

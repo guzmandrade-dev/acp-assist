@@ -2,15 +2,31 @@
 
 // API client + agent settings persistence.
 
-import { autoContinueEl, clipboardTransportEl, cmdEl, keepAwakeEl, maxActionsEl, showFullHistoryEl, state } from './state.js';
+import { autoContinueEl, CONFIG, clipboardTransportEl, cmdEl, keepAwakeEl, localeEl, maxActionsEl, showFullHistoryEl, state } from './state.js';
+import { localeChain } from './i18n-chain.js';
+
+// Injected env/OS fallback, kept so clearing the explicit choice restores Auto.
+const automaticLocale = CONFIG.locale;
+
+// Blur/change handlers can fire together (notably when the locale selector
+// takes focus). Serialize read-merge-write PUTs so an older full-settings save
+// cannot overwrite a newer single-field choice such as locale.
+let settingsWrite = Promise.resolve();
+function putSettings(body) {
+  const write = settingsWrite.then(() => api('/api/settings/agent', { method: 'PUT', body }));
+  settingsWrite = write.catch(() => {});
+  return write;
+}
 
 /** Persist only the target-app choice (PUT merges server-side). */
 export function saveTargetApp(targetApp) {
   state.targetApp = targetApp;
-  api('/api/settings/agent', {
-    method: 'PUT',
-    body: JSON.stringify({ targetApp }),
-  }).catch(() => {});
+  putSettings(JSON.stringify({ targetApp })).catch(() => {});
+}
+
+/** Persist only the UI locale; the caller reloads after this succeeds. */
+export async function saveLocale(locale) {
+  return putSettings(JSON.stringify({ locale }));
 }
 
 /**
@@ -59,6 +75,22 @@ export async function loadSettings() {
   try {
     const s = await api('/api/settings/agent');
     if (typeof s.command === 'string' && s.command) cmdEl.value = formatAgentCommand(s);
+    if (typeof s.locale === 'string') {
+      const requested = s.locale.trim();
+      if (requested) CONFIG.locale = requested;
+      else if (automaticLocale) CONFIG.locale = automaticLocale;
+      else delete CONFIG.locale;
+      if (localeEl) {
+        const available = new Set(Array.from(localeEl.options).map((option) => option.value));
+        // Show the effective base catalog for regional/unsupported manual
+        // values (es-MX -> es, de -> en); empty remains the Auto choice.
+        const effective = requested
+          ? (localeChain(requested).find((locale) => available.has(locale)) ?? '')
+          : '';
+        localeEl.value = effective;
+        localeEl.dataset.current = effective;
+      }
+    }
     if (typeof s.showFullHistory === 'boolean') {
       state.showFullHistory = s.showFullHistory;
       if (showFullHistoryEl) showFullHistoryEl.checked = s.showFullHistory;
@@ -103,5 +135,5 @@ export function saveSettings() {
       : {}),
   });
   // Fire-and-forget; a failed save must not break the UI.
-  api('/api/settings/agent', { method: 'PUT', body }).catch(() => {});
+  putSettings(body).catch(() => {});
 }

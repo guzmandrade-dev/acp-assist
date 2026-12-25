@@ -895,6 +895,18 @@ msgid "settings.label"
 msgstr "Paramètres de l'agent"
 
 #. js-lingui-explicit-id
+msgid "settings.locale"
+msgstr "Langue"
+
+#. js-lingui-explicit-id
+msgid "settings.localeAuto"
+msgstr "Automatique"
+
+#. js-lingui-explicit-id
+msgid "settings.localeSaveFailed"
+msgstr "Impossible d'enregistrer la langue : {error}"
+
+#. js-lingui-explicit-id
 msgid "settings.maxActions"
 msgstr "Nombre maximal de modifications du document par message (ensuite il demande \"continue\")"
 

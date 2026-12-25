@@ -270,6 +270,28 @@ describe('shared panel assets', () => {
     expect(convSrc).toContain('CONFIG.pdfMode');
   });
 
+  it('wires the persisted language selector and reloads only after its save', async () => {
+    const dir = panelPublicDir();
+    const read = async (name: string) => fs.readFile(path.join(dir, name), 'utf8');
+    const html = await read('index.html');
+    expect(html).toContain('id="ui-locale"');
+    for (const locale of ['en', 'es', 'fr', 'pt']) {
+      expect(html).toContain(`option value="${locale}"`);
+    }
+    expect(html).toContain('data-i18n="settings.locale"');
+    expect(html).toContain('data-i18n="settings.localeAuto"');
+    const stateSrc = await read('state.js');
+    expect(stateSrc).toContain("getElementById('ui-locale')");
+    const apiSrc = await read('api.js');
+    expect(apiSrc).toContain('export async function saveLocale(locale)');
+    expect(apiSrc).toContain('putSettings(JSON.stringify({ locale }))');
+    expect(apiSrc).toContain('CONFIG.locale = requested');
+    const appSrc = await read('app.js');
+    expect(appSrc).toContain('await saveLocale(next)');
+    expect(appSrc).toContain('window.location.reload()');
+    expect(appSrc).toContain("t('settings.localeSaveFailed'");
+  });
+
   it('index references the boot script; the boot script carries token + config + theme', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'panel-index-'));
     await fs.writeFile(path.join(dir, 'index.html'), '<html><head></head><body></body></html>', 'utf8');

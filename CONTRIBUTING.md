@@ -82,13 +82,13 @@ You can report it with the [translation issue template](.github/ISSUE_TEMPLATE/t
 
 The build compiles the PO files and generates the renderer catalogs and vendored Lingui runtime. Do not edit generated `*.mjs` files, `packages/panel/public/locales/`, or `packages/panel/public/vendor/`; those are ignored build artifacts.
 
-To try a locale in the unified app:
+Users can choose **Language** in the app's settings popover; a saved choice persists and wins over the environment. To try a locale through the environment instead, leave the selector on **Auto** and run:
 
 ```bash
 ACP_ASSIST_LOCALE=es npm start -w acp-assist-unified
 ```
 
-Replace `es` with `fr` or `pt`. Regional locales fall back to their base catalog, so `es-MX` uses `es`, `fr-CA` uses `fr`, and `pt-BR` uses `pt`.
+Replace `es` with `fr` or `pt`. Regional locales fall back to their base catalog, so `es-MX` uses `es`, `fr-CA` uses `fr`, and `pt-BR` uses `pt`. If no explicit or environment locale is available, the app uses the OS locale and then English.
 
 If you are unsure about wording, open a translation issue with the locale, message ID, current text, suggested text, and where the message appears. A screenshot or a short description of the screen is enough; private document contents are not needed.
 

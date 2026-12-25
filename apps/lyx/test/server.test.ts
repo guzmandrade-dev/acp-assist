@@ -249,6 +249,24 @@ describe('agent settings persistence', () => {
       expect((await putClamped.json()).maxActionsPerMessage).toBe(50);
       const got2 = await (await fetch(`${base}/api/settings/agent`, { headers: { authorization: 'Bearer ' + API_TOKEN } })).json();
       expect(got2.maxActionsPerMessage).toBe(50);
+
+      // The UI locale persists through the same single-field PUT and Auto
+      // clears the explicit choice without disturbing the other settings.
+      const putLocale = await fetch(`${base}/api/settings/agent`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+        body: JSON.stringify({ locale: 'es-MX' }),
+      });
+      expect((await putLocale.json()).locale).toBe('es-MX');
+      const clearLocale = await fetch(`${base}/api/settings/agent`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+        body: JSON.stringify({ locale: '' }),
+      });
+      const cleared = await clearLocale.json();
+      expect(cleared.locale).toBe('');
+      expect(cleared.maxActionsPerMessage).toBe(50);
+      expect(cleared.command).toBe('vibe-acp');
     } finally {
       await new Promise<void>((resolve) => srv.close(() => resolve()));
       await fsp.rm(dir, { recursive: true, force: true });

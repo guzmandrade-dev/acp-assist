@@ -30,6 +30,13 @@ export interface AgentSettings {
    */
   targetApp?: string;
   /**
+   * Explicit panel UI locale (BCP-47, e.g. 'es' or 'pt-BR'). Empty/absent =
+   * automatic: ACP_ASSIST_LOCALE, then the OS locale, then English. Regional
+   * variants fall back to their base catalog and then to English. Persisted
+   * server-side so the choice survives the companion's random-port origins.
+   */
+  locale?: string;
+  /**
    * Panel UI preference (persisted alongside the agent command because the
    * companion's port is random per launch, so the panel cannot use
    * localStorage): when false, the chat hides the fenced content blocks

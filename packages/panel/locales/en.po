@@ -895,6 +895,18 @@ msgid "settings.label"
 msgstr "Agent settings"
 
 #. js-lingui-explicit-id
+msgid "settings.locale"
+msgstr "Language"
+
+#. js-lingui-explicit-id
+msgid "settings.localeAuto"
+msgstr "Auto"
+
+#. js-lingui-explicit-id
+msgid "settings.localeSaveFailed"
+msgstr "Could not save language: {error}"
+
+#. js-lingui-explicit-id
 msgid "settings.maxActions"
 msgstr "Max document edits per message (then it asks \"continue\")"
 

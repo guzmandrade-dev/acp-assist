@@ -107,10 +107,9 @@ export interface UnifiedServerOptions {
    */
   version?: string;
   /**
-   * Resolved UI locale (BCP-47) injected into every sub-app's panel config so
-   * the renderer uses the same locale as the Node main process. Absent in
-   * hosts that don't resolve one — the renderer then falls back to
-   * navigator.language.
+   * Resolved automatic UI locale (BCP-47) injected into every sub-app's panel
+   * config. An explicit persisted locale wins in the renderer before first
+   * render; absent here, the renderer falls back to navigator.language.
    */
   locale?: string;
 }

@@ -32,7 +32,7 @@ createElectronMain({
       clipboard: createNativeClipboard({
         settingsFile: path.join(paths.userDataDir, 'agent-settings.json'),
       }),
-      panelConfig: PANEL_CONFIG,
+      panelConfig: { ...PANEL_CONFIG, locale: paths.locale },
       historyDir: paths.historyDir,
       attachmentsDir: paths.attachmentsDir,
       logDir: paths.logDir,

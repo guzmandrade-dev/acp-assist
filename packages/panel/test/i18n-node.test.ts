@@ -1,8 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initNodeI18n, tNode } from '../src/i18n.js';
+import {
+  initNodeI18n,
+  resolveLocaleRequest,
+  resolveUiLocale,
+  tNode,
+} from '../src/i18n.js';
 import { messageVariables, pluralVariables, readPoCatalog } from './i18n-helpers.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -91,6 +98,56 @@ describe('node i18n (Lingui, real compiled catalogs)', () => {
     } finally {
       (globalThis as any).window = previousWindow;
       (globalThis as any).document = previousDocument;
+    }
+  });
+
+  it('resolves persisted locale > env > OS > en, with Auto clearing the choice', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-locale-'));
+    const settingsFile = path.join(dir, 'agent-settings.json');
+    try {
+      const sources = { settingsFile, envLocale: 'fr-CA', osLocale: 'pt-BR' };
+      expect(resolveLocaleRequest(sources)).toBe('fr-CA');
+      fs.writeFileSync(settingsFile, JSON.stringify({ locale: 'es-MX' }));
+      expect(resolveLocaleRequest(sources)).toBe('es-MX');
+      expect(resolveUiLocale(sources)).toBe('es');
+      // The boot fallback is computed without settingsFile and therefore
+      // remains fr when Auto clears the previously saved es choice.
+      expect(resolveUiLocale({ envLocale: sources.envLocale, osLocale: sources.osLocale })).toBe('fr');
+      fs.writeFileSync(settingsFile, JSON.stringify({ locale: '' }));
+      expect(resolveLocaleRequest(sources)).toBe('fr-CA');
+      expect(resolveUiLocale(sources)).toBe('fr');
+      fs.writeFileSync(settingsFile, '{not json');
+      expect(resolveLocaleRequest(sources)).toBe('fr-CA');
+      expect(resolveLocaleRequest({ ...sources, envLocale: ' ', osLocale: '' })).toBe('en');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not let env override an explicit locale that falls back to English', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-locale-'));
+    const settingsFile = path.join(dir, 'agent-settings.json');
+    try {
+      fs.writeFileSync(settingsFile, JSON.stringify({ locale: 'de' }));
+      expect(resolveUiLocale({ settingsFile, envLocale: 'es', osLocale: 'fr' })).toBe('en');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('re-resolves the native catalog after a persisted locale change', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-locale-'));
+    const settingsFile = path.join(dir, 'agent-settings.json');
+    try {
+      const sources = { settingsFile, envLocale: 'en', osLocale: 'en' };
+      fs.writeFileSync(settingsFile, JSON.stringify({ locale: 'es' }));
+      await initNodeI18n(resolveUiLocale(sources));
+      expect(tNode('pdf.openDialogTitle', 'Open a PDF to review')).toBe('Abrir un PDF para revisarlo');
+      fs.writeFileSync(settingsFile, JSON.stringify({ locale: 'fr' }));
+      await initNodeI18n(resolveUiLocale(sources));
+      expect(tNode('pdf.openDialogTitle', 'Open a PDF to review')).toBe('Ouvrir un PDF à examiner');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 

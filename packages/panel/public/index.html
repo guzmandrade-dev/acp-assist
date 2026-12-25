@@ -57,6 +57,17 @@
         </svg>
       </summary>
       <div class="agent-settings-panel">
+        <div class="settings-row">
+          <label class="settings-check" for="ui-locale"><small data-i18n="settings.locale">Language</small>
+            <select id="ui-locale" data-current="">
+              <option value="" data-i18n="settings.localeAuto">Auto</option>
+              <option value="en" lang="en">English</option>
+              <option value="es" lang="es">Español</option>
+              <option value="fr" lang="fr">Français</option>
+              <option value="pt" lang="pt">Português</option>
+            </select>
+          </label>
+        </div>
         <label><span data-i18n="settings.agentCommandLabel">Agent</span> <svg class="acp-mark acp-mark-sm" viewBox="0 0 160 61" aria-hidden="true"><use href="#acp-logo-mark"/></svg> <input id="agent-cmd" type="text" value="vibe-acp" /></label>
         <div class="settings-row">
           <small data-i18n="settings.agentCommandExamples">Examples: vibe-acp &middot; copilot --acp &middot; goose acp</small>

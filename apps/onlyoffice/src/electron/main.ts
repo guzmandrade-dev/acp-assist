@@ -32,7 +32,7 @@ createElectronMain({
     createServer({
       publicDir: paths.publicDir,
       assetsDir: paths.assetsDir,
-      panelConfig: PANEL_CONFIG,
+      panelConfig: { ...PANEL_CONFIG, locale: paths.locale },
       historyDir: paths.historyDir,
       attachmentsDir: paths.attachmentsDir,
       logDir: paths.logDir,

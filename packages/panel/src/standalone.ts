@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type express from 'express';
 import { panelPublicDir } from './index.js';
+import { resolveUiLocale } from './i18n.js';
 
 export interface StandaloneServerOptions {
   /** App name for the boot log line. */
@@ -21,6 +22,8 @@ export interface StandaloneServerOptions {
   createServer: (paths: {
     publicDir: string;
     assetsDir?: string;
+    /** Resolved env/OS fallback; the renderer applies any persisted choice. */
+    locale: string;
     dataDir: string;
     historyDir: string;
     attachmentsDir: string;
@@ -41,14 +44,22 @@ export function createStandaloneServer(options: StandaloneServerOptions): void {
     throw new Error(`panel public dir not found at ${publicDir}`);
   }
   const dataDir = path.join(os.tmpdir(), options.dataDirName);
+  const settingsDir = dataDir;
+  // Boot config carries only the automatic fallback. The renderer applies
+  // the persisted choice (or clears back to this fallback) after loadSettings.
+  const locale = resolveUiLocale({
+    envLocale: process.env.ACP_ASSIST_LOCALE,
+    osLocale: Intl.DateTimeFormat().resolvedOptions().locale,
+  });
   const server = options.createServer({
     publicDir,
     assetsDir: options.assetsDir,
+    locale,
     dataDir,
     historyDir: path.join(dataDir, 'history'),
     attachmentsDir: path.join(dataDir, 'attachments'),
     logDir: path.join(dataDir, 'logs'),
-    settingsDir: dataDir,
+    settingsDir,
   });
 
   const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 0;

@@ -17,6 +17,7 @@ import {
   reconnectBtn,
   newSessionBtn,
   cmdEl,
+  localeEl,
   docSelect,
   fileInput,
   selectionEl,
@@ -35,7 +36,7 @@ import {
   reviewBtn,
   openViewerBtn,
 } from './state.js';
-import { api, loadSettings, saveSettings, saveTargetApp } from './api.js';
+import { api, loadSettings, saveLocale, saveSettings, saveTargetApp } from './api.js';
 import { addSystemMessage, rerenderAssistantTexts, showEmpty } from './messages.js';
 import {
   maybeSetBusyFromError,
@@ -247,6 +248,25 @@ async function start() {
   reconnectBtn.title = t('toolbar.reconnectTooltip', 'Reconnect: restart the agent session and re-read the document');
   pinBtn.setAttribute('aria-pressed', 'false');
   pinBtn.title = t('toolbar.pinTooltipDisabledShort', 'Floating disabled');
+  if (localeEl) {
+    localeEl.addEventListener('change', async () => {
+      const previous = localeEl.dataset.current ?? '';
+      const next = localeEl.value;
+      localeEl.disabled = true;
+      try {
+        const saved = await saveLocale(next);
+        if (saved.locale !== next) throw new Error('locale was not persisted');
+        // Re-read settings + catalogs from scratch only after the PUT wins.
+        window.location.reload();
+      } catch (e) {
+        localeEl.value = previous;
+        localeEl.disabled = false;
+        setStatusText(t('settings.localeSaveFailed', 'Could not save language: {error}', {
+          error: String(e.message ?? e),
+        }));
+      }
+    });
+  }
   cmdEl.addEventListener('blur', saveSettings);
   if (showFullHistoryEl) {
     showFullHistoryEl.addEventListener('change', () => {

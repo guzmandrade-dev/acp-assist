@@ -104,6 +104,20 @@ describe('readAgentSettingsBody', () => {
     expect(readAgentSettingsBody({ targetApp: 42 })).toEqual({});
   });
 
+  it('accepts BCP-47 locales and preserves an explicit empty Auto choice', () => {
+    expect(readAgentSettingsBody({ locale: ' es-MX ' })).toEqual({ locale: 'es-MX' });
+    expect(readAgentSettingsBody({ locale: 'pt_BR' })).toEqual({ locale: 'pt-BR' });
+    expect(readAgentSettingsBody({ locale: '' })).toEqual({ locale: '' });
+    expect(readAgentSettingsBody({ locale: '   ' })).toEqual({ locale: '' });
+  });
+
+  it('rejects malformed locale tags instead of persisting path-like input', () => {
+    expect(readAgentSettingsBody({ locale: '../../es' })).toEqual({});
+    expect(readAgentSettingsBody({ locale: 'es MX' })).toEqual({});
+    expect(readAgentSettingsBody({ locale: `es${'a'.repeat(64)}` })).toEqual({});
+    expect(readAgentSettingsBody({ locale: 42 })).toEqual({});
+  });
+
   it('keeps a boolean showFullHistory and ignores non-booleans', () => {
     expect(readAgentSettingsBody({ showFullHistory: false })).toEqual({ showFullHistory: false });
     expect(readAgentSettingsBody({ showFullHistory: true })).toEqual({ showFullHistory: true });

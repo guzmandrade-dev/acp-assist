@@ -15,7 +15,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import { guardConsoleStreams, panelPublicDir } from './index.js';
-import { initNodeI18n, tNode } from './i18n.js';
+import { initNodeI18n, resolveUiLocale, tNode } from './i18n.js';
 import { listenWithFallback } from './listen.js';
 import { shouldFloatWindow } from './floating.js';
 
@@ -77,6 +77,7 @@ export interface ElectronMainOptions {
   createServer: (paths: {
     publicDir: string;
     assetsDir?: string;
+    /** Resolved env/OS fallback; the renderer applies any persisted choice. */
     locale: string;
     userDataDir: string;
     historyDir: string;
@@ -214,16 +215,28 @@ export function createElectronMain(options: ElectronMainOptions): void {
       throw new Error(`panel public dir not found at ${publicDir}`);
     }
     const userDataDir = app.getPath('userData');
-    // UI locale for Node-side strings (dialog titles, server messages): env
-    // override > OS locale > 'en'. Passed through createServer paths so the
-    // renderer resolves the same locale (it falls back to navigator.language
-    // when the host injects none).
-    const locale = process.env.ACP_ASSIST_LOCALE?.trim() || app.getLocale() || 'en';
+    // UI locale: explicit persisted choice > env > OS > en, then the
+    // regional -> base -> en catalog fallback. The renderer reads the same
+    // setting before its first render; native dialogs/menus re-resolve it
+    // when opened so a selector change needs no process restart.
+    const automaticLocaleSources = () => ({
+      envLocale: process.env.ACP_ASSIST_LOCALE,
+      osLocale: app.getLocale(),
+    });
+    const localeSources = () => ({
+      ...automaticLocaleSources(),
+      settingsFile: path.join(userDataDir, 'agent-settings.json'),
+    });
+    // Native copy uses the current persisted choice. The boot config gets
+    // only the env/OS fallback, so clearing a choice to Auto cannot resurrect
+    // the previously saved locale before the next process start.
+    const locale = resolveUiLocale(localeSources());
+    const automaticLocale = resolveUiLocale(automaticLocaleSources());
     await initNodeI18n(locale);
     const server = options.createServer({
       publicDir,
       assetsDir: options.assetsDir,
-      locale,
+      locale: automaticLocale,
       userDataDir,
       historyDir: path.join(userDataDir, 'history'),
       attachmentsDir: path.join(userDataDir, 'attachments'),
@@ -315,6 +328,7 @@ export function createElectronMain(options: ElectronMainOptions): void {
     // file's ABSOLUTE path on disk (the real file — not an uploaded copy),
     // or null when the dialog is cancelled.
     ipcMain.handle('acp:pick-pdf', async (): Promise<string | null> => {
+      await initNodeI18n(resolveUiLocale(localeSources()));
       const opts = {
         title: tNode('pdf.openDialogTitle', 'Open a PDF to review'),
         properties: ['openFile' as const],
@@ -367,7 +381,8 @@ export function createElectronMain(options: ElectronMainOptions): void {
     );
     // Electron shows no context menu unless the app builds one. Without this,
     // right-click was dead and users could not paste into the composer.
-    mainWindow.webContents.on('context-menu', (_event, params) => {
+    mainWindow.webContents.on('context-menu', async (_event, params) => {
+      await initNodeI18n(resolveUiLocale(localeSources()));
       Menu.buildFromTemplate([
         { label: tNode('menu.cut', 'Cut'), role: 'cut', enabled: params.editFlags.canCut },
         { label: tNode('menu.copy', 'Copy'), role: 'copy', enabled: params.editFlags.canCopy },

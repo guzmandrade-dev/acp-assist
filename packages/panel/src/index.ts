@@ -112,8 +112,9 @@ export interface PanelConfig {
    */
   version?: string;
   /**
-   * Resolved UI locale (BCP-47) injected by the host; the renderer falls back
-   * to navigator.language when absent. See public/i18n.js.
+   * Resolved automatic UI locale (BCP-47) injected by the host. The renderer
+   * applies an explicit persisted locale over this before first render, then
+   * falls back to navigator.language when the host injects none.
    */
   locale?: string;
 }
