@@ -10,6 +10,8 @@ describe('localeChain (BCP-47 fallback, shared renderer/Node)', () => {
 
   it('builds regional -> base -> en chains', () => {
     expect(localeChain('es-MX')).toEqual(['es-mx', 'es', 'en']);
+    expect(localeChain('fr-CA')).toEqual(['fr-ca', 'fr', 'en']);
+    expect(localeChain('pt-BR')).toEqual(['pt-br', 'pt', 'en']);
     expect(localeChain('en-US')).toEqual(['en-us', 'en']);
     expect(localeChain('es')).toEqual(['es', 'en']);
   });

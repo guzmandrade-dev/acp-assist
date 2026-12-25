@@ -139,7 +139,7 @@ Releases are tag-driven; CI does the building. Steps:
 
 - Standard-library i18n via Lingui v6: `@lingui/core` runtime (panel dep),
   `@lingui/cli` + `@lingui/format-po` + `esbuild` (panel devDeps). Catalogs
-  are gettext **.po** files in `packages/panel/locales/{en,es}.po` with
+  are gettext **.po** files in `packages/panel/locales/{en,es,fr,pt}.po` with
   **explicit message ids** (`#. js-lingui-explicit-id`, e.g.
   `composer.placeholder`) so source edits don't churn ids. Config:
   `packages/panel/lingui.config.mjs` (`compileNamespace: 'es'`).
@@ -164,8 +164,10 @@ Releases are tag-driven; CI does the building. Steps:
   unified `UnifiedServerOptions.locale` -> `PanelConfig.locale` boot config;
   standalone hosts don't inject it (renderer falls back to
   `navigator.language`).
-- Try it: `ACP_ASSIST_LOCALE=es npm start -w acp-assist-unified`. The spike
-  translates 4 strings (composer placeholder, empty-state hint with
+- Try it: `ACP_ASSIST_LOCALE=es npm start -w acp-assist-unified` (or `fr`,
+  `pt`; regional variants such as `fr-CA` and `pt-BR` use the base catalog).
+  The spike translates 4 strings in English, Spanish, French, and Portuguese
+  (composer placeholder, empty-state hint with
   interpolation, selection word-count plural — also fixes the latent
   "1 words" bug — and the PDF open-dialog title). Tests:
   `packages/panel/test/i18n-chain.test.ts` + `i18n-node.test.ts` (compiles the

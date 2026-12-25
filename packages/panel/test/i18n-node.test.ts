@@ -37,8 +37,28 @@ describe('node i18n (Lingui, real compiled catalogs)', () => {
     expect(hint).toContain('Selecciona texto en LyX');
   });
 
+  it('loads French through the fr-CA regional fallback', async () => {
+    await expect(initNodeI18n('fr-CA')).resolves.toBe('fr');
+    expect(tNode('composer.placeholder', 'Ask the agent.')).toContain('Demandez à l’agent');
+    const hint = tNode('emptyState.hint', 'Select text in {editor}.', { editor: 'LyX' });
+    expect(hint).toContain('Sélectionnez du texte dans LyX');
+    expect(tNode('selection.wordsSelected', WORDS_SOURCE, { count: 1 })).toBe('1 mot sélectionné');
+    expect(tNode('selection.wordsSelected', WORDS_SOURCE, { count: 5 })).toBe('5 mots sélectionnés');
+    expect(tNode('pdf.openDialogTitle', 'Open a PDF to review')).toBe('Ouvrir un PDF à relire');
+  });
+
+  it('loads Portuguese through the pt-BR regional fallback', async () => {
+    await expect(initNodeI18n('pt-BR')).resolves.toBe('pt');
+    expect(tNode('composer.placeholder', 'Ask the agent.')).toContain('Pergunte ao agente');
+    const hint = tNode('emptyState.hint', 'Select text in {editor}.', { editor: 'LyX' });
+    expect(hint).toContain('Selecione texto no LyX');
+    expect(tNode('selection.wordsSelected', WORDS_SOURCE, { count: 1 })).toBe('1 palavra selecionada');
+    expect(tNode('selection.wordsSelected', WORDS_SOURCE, { count: 5 })).toBe('5 palavras selecionadas');
+    expect(tNode('pdf.openDialogTitle', 'Open a PDF to review')).toBe('Abrir um PDF para revisar');
+  });
+
   it('falls back to en for locales without a catalog', async () => {
-    await expect(initNodeI18n('fr')).resolves.toBe('en');
+    await expect(initNodeI18n('de')).resolves.toBe('en');
     expect(tNode('pdf.openDialogTitle', 'Open a PDF to review')).toBe('Open a PDF to review');
   });
 });

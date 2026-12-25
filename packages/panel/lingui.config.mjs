@@ -6,7 +6,7 @@ import { defineConfig } from '@lingui/cli'
 import { formatter } from '@lingui/format-po'
 
 export default defineConfig({
-  locales: ['en', 'es'],
+  locales: ['en', 'es', 'fr', 'pt'],
   catalogs: [
     {
       path: 'locales/{locale}',
