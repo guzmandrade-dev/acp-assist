@@ -173,6 +173,8 @@ npm start -w apps/acp-assist
 npm run package -w apps/acp-assist
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow, pull request guidelines, and how to report or fix a wrong or missing translation.
+
 CI releases only the unified app. The per-editor workspaces remain available
 for focused development and testing; their guides document app-specific
 commands and fixtures.
