@@ -31,6 +31,7 @@ beforeAll(async () => {
     attachmentsDir: path.join(tmp, 'attachments'),
     logDir: path.join(tmp, 'logs'),
     apiTokens: TOKENS,
+    locale: 'es',
   });
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', () => resolve());
@@ -73,6 +74,12 @@ describe('unified Escribidore server', () => {
     expect(js).toContain('"appName":"LyX"');
     expect(js).toContain('"switcher"');
     expect(js).toContain('"current":"lyx"');
+  });
+
+  it('injects the resolved UI locale into the boot config', async () => {
+    const boot = await fetch(`${base}/panel-boot.js?app=lyx`);
+    const js = await boot.text();
+    expect(js).toContain('"locale":"es"');
   });
 
   it('serves the last-used app when ?app= is absent (lyx was persisted above)', async () => {

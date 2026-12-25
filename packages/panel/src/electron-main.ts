@@ -15,6 +15,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import { guardConsoleStreams, panelPublicDir } from './index.js';
+import { initNodeI18n, tNode } from './i18n.js';
 import { listenWithFallback } from './listen.js';
 import { shouldFloatWindow } from './floating.js';
 
@@ -76,6 +77,7 @@ export interface ElectronMainOptions {
   createServer: (paths: {
     publicDir: string;
     assetsDir?: string;
+    locale: string;
     userDataDir: string;
     historyDir: string;
     attachmentsDir: string;
@@ -212,9 +214,16 @@ export function createElectronMain(options: ElectronMainOptions): void {
       throw new Error(`panel public dir not found at ${publicDir}`);
     }
     const userDataDir = app.getPath('userData');
+    // UI locale for Node-side strings (dialog titles, server messages): env
+    // override > OS locale > 'en'. Passed through createServer paths so the
+    // renderer resolves the same locale (it falls back to navigator.language
+    // when the host injects none).
+    const locale = process.env.ACP_ASSIST_LOCALE?.trim() || app.getLocale() || 'en';
+    await initNodeI18n(locale);
     const server = options.createServer({
       publicDir,
       assetsDir: options.assetsDir,
+      locale,
       userDataDir,
       historyDir: path.join(userDataDir, 'history'),
       attachmentsDir: path.join(userDataDir, 'attachments'),
@@ -307,7 +316,7 @@ export function createElectronMain(options: ElectronMainOptions): void {
     // or null when the dialog is cancelled.
     ipcMain.handle('acp:pick-pdf', async (): Promise<string | null> => {
       const opts = {
-        title: 'Open a PDF to review',
+        title: tNode('pdf.openDialogTitle', 'Open a PDF to review'),
         properties: ['openFile' as const],
         filters: [{ name: 'PDF documents', extensions: ['pdf'] }],
       };

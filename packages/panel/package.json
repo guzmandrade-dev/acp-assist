@@ -15,7 +15,7 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/build-i18n.mjs",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
@@ -25,11 +25,15 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@lingui/core": "^6.13.0",
     "express": "^5.2.1"
   },
   "devDependencies": {
+    "@lingui/cli": "^6.13.0",
+    "@lingui/format-po": "^6.13.0",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

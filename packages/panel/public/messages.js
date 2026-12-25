@@ -15,6 +15,7 @@ import {
 import { renderAssistantText } from './markdown.js';
 import { hideTyping } from './typing.js';
 import { renderFeedback } from './conversation.js';
+import { t } from './i18n.js';
 
 const QUOTE_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/>'
@@ -68,8 +69,7 @@ function showEmpty() {
     name.className = 'empty-name';
     name.textContent = CONFIG.appTitle ?? APP + ' Escribidore';
     const hint = document.createElement('div');
-    hint.textContent =
-      'Select text in ' + APP + ' or type a request. The agent will reply here or write directly into the document.';
+    hint.textContent = t('emptyState.hint', 'Select text in {editor} or type a request. The agent will reply here or write directly into the document.', { editor: APP });
     emptyEl.append(logo, name, hint);
     state.emptyEl = emptyEl;
   }

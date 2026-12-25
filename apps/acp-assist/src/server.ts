@@ -106,6 +106,13 @@ export interface UnifiedServerOptions {
    * offer the update check. Overrides any per-app config version.
    */
   version?: string;
+  /**
+   * Resolved UI locale (BCP-47) injected into every sub-app's panel config so
+   * the renderer uses the same locale as the Node main process. Absent in
+   * hosts that don't resolve one — the renderer then falls back to
+   * navigator.language.
+   */
+  locale?: string;
 }
 
 export function createServer(options: UnifiedServerOptions): express.Express {
@@ -123,6 +130,7 @@ export function createServer(options: UnifiedServerOptions): express.Express {
         switcher: { current: id, apps: APP_DEFS },
         // The release version is the UNIFIED app's, not a sub-app's.
         ...(options.version ? { version: options.version } : {}),
+        ...(options.locale ? { locale: options.locale } : {}),
       },
       server,
     });

@@ -1,0 +1,23 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. js-lingui-explicit-id
+msgid "composer.placeholder"
+msgstr "Ask the agent. It reads the document and your selection, then decides: reply here, insert at the cursor, or rewrite what you selected."
+
+#. js-lingui-explicit-id
+msgid "emptyState.hint"
+msgstr "Select text in {editor} or type a request. The agent will reply here or write directly into the document."
+
+#. js-lingui-explicit-id
+msgid "selection.wordsSelected"
+msgstr "{count, plural, one {# word selected} other {# words selected}}"
+
+#. js-lingui-explicit-id
+msgid "pdf.openDialogTitle"
+msgstr "Open a PDF to review"

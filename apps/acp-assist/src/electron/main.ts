@@ -99,6 +99,7 @@ createElectronMain({
       historyDir: paths.historyDir,
       attachmentsDir: paths.attachmentsDir,
       logDir: paths.logDir,
+      locale: paths.locale,
       version: appVersion,
       // Packaged app: the oxt rides in extraResources; dev: the
       // libreoffice app's repo dir.

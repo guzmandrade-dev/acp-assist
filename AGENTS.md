@@ -134,3 +134,43 @@ Releases are tag-driven; CI does the building. Steps:
 - User-facing product name is now **Escribidore** (was "ACP Assist"): `productName`/`description` in `apps/acp-assist/package.json`, `.desktop` `Name=` + `windowTitle`/`appName` in its electron main, the shared panel `<title>` + `messages.js` fallback + logo `aria-label`, and the four `appTitle` configs — now 'Escribidore — LyX' / '— LibreOffice' / '— ONLYOFFICE' / '— PDF Review' (these drive window titles via the boot script and the empty-state brand). Standalone apps' `windowTitle` strings updated to match. Root + app READMEs updated.
 - Deliberately unchanged (internal/repo identity + bridge contracts): repo, package and directory names, `appId` (`com.guzma.acp-assist`), `desktopName`, userData dir names, `active-app.json`, and the bridge names — the LO extension menu ('ACP Assist > Start bridge'), the ONLYOFFICE plugin name, and the hardcoded LO discovery dir 'LibreOffice ACP Assist' that the in-LO sidebar reads. Log lines now use `appName` without the old hardcoded 'ACP Assist' suffix (this also fixes the unified app's doubled 'ACP Assist ACP Assist server at' log line).
 - NOTE for future sessions: the repo is still `acp-assist`; remaining internal 'ACP Assist' strings are contracts, not leftovers — don't "clean them up" without checking what reads them.
+
+## i18n with Lingui (spike 2026-12-25)
+
+- Standard-library i18n via Lingui v6: `@lingui/core` runtime (panel dep),
+  `@lingui/cli` + `@lingui/format-po` + `esbuild` (panel devDeps). Catalogs
+  are gettext **.po** files in `packages/panel/locales/{en,es}.po` with
+  **explicit message ids** (`#. js-lingui-explicit-id`, e.g.
+  `composer.placeholder`) so source edits don't churn ids. Config:
+  `packages/panel/lingui.config.mjs` (`compileNamespace: 'es'`).
+- Locale resolution: env `ACP_ASSIST_LOCALE` > OS locale (`app.getLocale()`)
+  > `en`; BCP-47 fallback chain regional -> base -> en (`es-MX` -> `es` ->
+  `en`), implemented once in `packages/panel/public/i18n-chain.js` (shared by
+  renderer + Node via sibling `.d.ts`; sanitized against path traversal since
+  chain entries feed dynamic import paths).
+- Renderer: `packages/panel/public/i18n.js` — `initI18n()` is awaited first
+  in `app.js` `start()`; `t(id, sourceMessage, values)` falls back to the
+  English source until initialized. The runtime is vendored at build time to
+  `public/vendor/lingui-core.mjs` (esbuild bundle: native browser ESM cannot
+  resolve bare specifiers and the panel CSP forbids inline import maps);
+  compiled catalogs are copied to `public/locales/*.mjs`. Both are gitignored
+  artifacts from `packages/panel/scripts/build-i18n.mjs`, wired into the panel
+  `build` script (`tsc && node scripts/build-i18n.mjs`) so every workspace
+  build and the packaged app get them automatically.
+- Node main: `packages/panel/src/i18n.ts` — `initNodeI18n(locale)` runs in the
+  shared `createElectronMain` before `createServer`; `tNode(id, source,
+  values)` localizes Node-side strings (e.g. the PDF dialog title). The
+  resolved locale reaches the renderer via createServer `paths.locale` ->
+  unified `UnifiedServerOptions.locale` -> `PanelConfig.locale` boot config;
+  standalone hosts don't inject it (renderer falls back to
+  `navigator.language`).
+- Try it: `ACP_ASSIST_LOCALE=es npm start -w acp-assist-unified`. The spike
+  translates 4 strings (composer placeholder, empty-state hint with
+  interpolation, selection word-count plural — also fixes the latent
+  "1 words" bug — and the PDF open-dialog title). Tests:
+  `packages/panel/test/i18n-chain.test.ts` + `i18n-node.test.ts` (compiles the
+  real catalogs in beforeAll) + unified `server.test.ts` locale boot-config
+  assertion. Phase B (not done): full catalog (~67 panel string sites +
+  index.html labels + status/busy config strings + server messages), persisted
+  locale setting in the UI, extraction automation. Phase C: locale-aware
+  date/number formats.

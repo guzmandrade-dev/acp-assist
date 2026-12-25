@@ -49,6 +49,7 @@ import './pdf.js';
 
 import { setupUpdateRow } from './update.js';
 import { setupChatSearch } from './chat-search.js';
+import { initI18n, t } from './i18n.js';
 
 // Refresh the editor context (active document tab + selection indicator) only
 // when the user interacts with the composer — never on a timer. Every pipe
@@ -194,12 +195,15 @@ function setupTargetAppPicker() {
   targetSettingsEl.hidden = false;
 }
 
-function start() {
+async function start() {
+  // Resolve + load the UI locale before first render so t() never shows a
+  // half-translated panel (t() falls back to the English source meanwhile).
+  await initI18n();
   setupChatSearch();
   setupAppSwitcher();
   setupTargetAppPicker();
   setupUpdateRow();
-  input.placeholder = 'Ask the agent. It reads the document and your selection, then decides: reply here, insert at the cursor, or rewrite what you selected.';
+  input.placeholder = t('composer.placeholder', 'Ask the agent. It reads the document and your selection, then decides: reply here, insert at the cursor, or rewrite what you selected.');
   // PDF-review mode: the "document" is a read-only PDF, so the composer
   // swaps Undo for Review… and gains Open-in-viewer; the agent only ever
   // replies in prose there.
@@ -284,4 +288,6 @@ function start() {
 
 // Settings load is async (server round-trip); connect must wait for it so the
 // first session uses the persisted agent command instead of the HTML defaults.
-loadSettings().finally(start);
+loadSettings().finally(() => {
+  start().catch((e) => console.error('panel start failed', e));
+});

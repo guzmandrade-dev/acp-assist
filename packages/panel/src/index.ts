@@ -98,6 +98,11 @@ export interface PanelConfig {
    * hosts (the row stays hidden).
    */
   version?: string;
+  /**
+   * Resolved UI locale (BCP-47) injected by the host; the renderer falls back
+   * to navigator.language when absent. See public/i18n.js.
+   */
+  locale?: string;
 }
 
 /** The panel package's public/ directory (shared assets). */

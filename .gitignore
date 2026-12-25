@@ -24,3 +24,8 @@ Thumbs.db# ONLYOFFICE packaged plugin artifact (built by Compress-Archive)
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Lingui/i18n build artifacts (packages/panel; regenerate with npm run build)
+packages/panel/locales/*.mjs
+packages/panel/public/locales/
+packages/panel/public/vendor/

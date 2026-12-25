@@ -16,13 +16,14 @@ import { addSystemMessage, renderConversation } from './messages.js';
 import { maybeSetBusyFromError, withbridgeBusy, refreshStatus } from './status.js';
 import { maybeShowDocIntro, reopenDocIntro, setDocInfo } from './save-consent.js';
 import { applyDocIntroChoice } from './conversation.js';
+import { t } from './i18n.js';
 
 export async function refreshSelection() {
   if (!state.sessionId || !selectionEl) return;
   try {
     const r = await withbridgeBusy(api(`/api/session/${state.sessionId}/selection`));
     if (r.hasSelection && r.stats && r.stats[0] > 0) {
-      selectionEl.textContent = `${r.stats[0]} words selected`;
+      selectionEl.textContent = t('selection.wordsSelected', '{count, plural, one {# word selected} other {# words selected}}', { count: r.stats[0] });
       selectionEl.hidden = false;
     } else {
       selectionEl.hidden = true;
