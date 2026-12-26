@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Server } from 'node:http';
 import { createServer } from '../src/server.js';
+import { normalizeLyxPath } from '../src/lyx/groups.js';
 import type { RawClipboard } from '../src/clipboard/lyx-clipboard.js';
 import type { LyxServerClient } from '../src/lyxserver/client.js';
 import type { AgentRunner } from '../src/server.js';
@@ -85,7 +86,9 @@ describe('per-document conversation routes', () => {
     cleanups.push(async () => {
       await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
-    const docPath = path.join(dir, 'doc.lyx');
+    // Canonical form, like LyX's replies — the server canonicalizes
+    // documentPath and keys history by it (Windows CI, live 2026-12-26).
+    const docPath = normalizeLyxPath(path.join(dir, 'doc.lyx'));
     await fs.writeFile(docPath, '#LyX\n', 'utf8');
     const historyDir = path.join(dir, 'history');
 
@@ -180,7 +183,9 @@ describe('per-document conversation routes', () => {
     cleanups.push(async () => {
       await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
-    const docPath = path.join(dir, 'doc.lyx');
+    // Canonical form, like LyX's replies — the server canonicalizes
+    // documentPath and keys history by it (Windows CI, live 2026-12-26).
+    const docPath = normalizeLyxPath(path.join(dir, 'doc.lyx'));
     await fs.writeFile(docPath, '#LyX\n', 'utf8');
     const historyDir = path.join(dir, 'history');
     await saveHistory(historyDir, docPath, [
@@ -219,7 +224,9 @@ describe('per-document conversation routes', () => {
     cleanups.push(async () => {
       await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
-    const docPath = path.join(dir, 'doc.lyx');
+    // Canonical form, like LyX's replies — the server canonicalizes
+    // documentPath and keys history by it (Windows CI, live 2026-12-26).
+    const docPath = normalizeLyxPath(path.join(dir, 'doc.lyx'));
     const historyDir = path.join(dir, 'history');
     await saveHistory(historyDir, docPath, [
       { role: 'user', content: 'q', timestamp: '2026-11-22T10:00:00.000Z' },

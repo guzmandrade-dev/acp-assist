@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ContentBlock } from '@agentclientprotocol/sdk';
 import { createServer, type AgentRunner } from '../src/server.js';
+import { normalizeLyxPath } from '../src/lyx/groups.js';
 import { isVersionControlled } from '@acp-assist/core';
 import type { LyxServerClient } from '../src/lyxserver/client.js';
 import type { RawClipboard } from '../src/clipboard/lyx-clipboard.js';
@@ -171,7 +172,9 @@ interface Harness {
 async function startHarness(withGit: boolean): Promise<Harness> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lyx-consent-'));
   if (withGit) await fs.mkdir(path.join(dir, '.git'));
-  const file = path.join(dir, 'doc.lyx');
+  // Canonical form, like LyX's replies — the server canonicalizes
+  // documentPath (Windows CI, live 2026-12-26). Identity on POSIX hosts.
+  const file = normalizeLyxPath(path.join(dir, 'doc.lyx'));
   await fs.writeFile(file, fakeDocText(), 'utf8');
   const lyx = fakeLyx(file);
   const agent = new FakeAgent(['Just prose.\n[ACTION: none]']);
@@ -271,7 +274,7 @@ describe('save-consent gate', () => {
     expect(refused.status).toBe(409);
     const body = await refused.json();
     expect(body.code).toBe('save-consent-required');
-    expect(body.documentPath).toBe(path.join(harness.dir, 'doc.lyx'));
+    expect(body.documentPath).toBe(normalizeLyxPath(path.join(harness.dir, 'doc.lyx')));
     // Nothing was saved and the agent was never prompted.
     expect(harness.lyx.calls.save).toBe(0);
     expect(harness.agent.prompts).toHaveLength(0);

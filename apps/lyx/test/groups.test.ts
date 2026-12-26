@@ -68,6 +68,25 @@ async function writeDoc(dir: string, name: string, body: string): Promise<string
   return file;
 }
 
+describe('normalizeLyxPath', () => {
+  it('canonicalizes Windows-form paths deterministically on any host OS', () => {
+    // Live 2026-12-26: Windows CI failed because group keys (normalized)
+    // were compared against native-form paths. path.win32 resolution makes
+    // the canonical form host-independent, so these assertions hold on
+    // Linux, macOS and Windows runners alike.
+    expect(normalizeLyxPath('C:\\Users\\x\\master.lyx')).toBe('C:/Users/x/master.lyx');
+    expect(normalizeLyxPath('C:/Users/x/./master.lyx')).toBe('C:/Users/x/master.lyx');
+    expect(normalizeLyxPath('C:\\Users\\x\\sub\\..\\master.lyx')).toBe('C:/Users/x/master.lyx');
+    expect(normalizeLyxPath('\\\\server\\share\\doc.lyx')).toBe('//server/share/doc.lyx');
+    // Already-canonical input is a fixed point.
+    expect(normalizeLyxPath('C:/Users/x/master.lyx')).toBe('C:/Users/x/master.lyx');
+  });
+
+  it('leaves POSIX absolute paths unchanged', () => {
+    expect(normalizeLyxPath('/tmp/x/master.lyx')).toBe('/tmp/x/master.lyx');
+  });
+});
+
 describe('parseIncludeFilenames', () => {
   it('extracts include and input inset filenames', () => {
     const raw = [

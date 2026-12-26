@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ContentBlock } from '@agentclientprotocol/sdk';
 import { createServer, type AgentRunner } from '../src/server.js';
+import { normalizeLyxPath } from '../src/lyx/groups.js';
 import type { LyxServerClient } from '../src/lyxserver/client.js';
 import type { RawClipboard } from '../src/clipboard/lyx-clipboard.js';
 import { PANEL_CONFIG } from '../src/panel-config.js';
@@ -157,8 +158,11 @@ interface Harness {
 async function startHarness(replies: string[], opts: { vcs?: boolean } = {}): Promise<Harness> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lyx-editfile-'));
   if (opts.vcs !== false) await fs.mkdir(path.join(dir, '.git')); // VCS marker: no consent gate
-  const master = path.join(dir, 'master.lyx');
-  const chapter = path.join(dir, 'chapter1.lyx');
+  // Canonical (forward-slash) paths, like LyX's own replies — the server
+  // canonicalizes documentPath, so harness paths must use the same form
+  // (Windows CI, live 2026-12-26). Identity on POSIX hosts.
+  const master = normalizeLyxPath(path.join(dir, 'master.lyx'));
+  const chapter = normalizeLyxPath(path.join(dir, 'chapter1.lyx'));
   await fs.writeFile(master, fakeDocText('master', ['m one', 'm two'], ['chapter1.lyx']), 'utf8');
   await fs.writeFile(chapter, fakeDocText('chapter1', ['c one', 'c two']), 'utf8');
   const lyx = fakeLyx(master);

@@ -71,9 +71,17 @@ function slash(p: string): string {
   return p.replace(/\\/g, '/');
 }
 
-/** Absolute, normalized path comparison form. */
+/**
+ * Absolute, normalized path comparison form (forward slashes, like LyX's own
+ * replies). Windows-form inputs (drive letter or UNC) resolve through
+ * path.win32 regardless of the host OS, so the canonical form is deterministic
+ * and unit-testable on any platform — live-found 2026-12-26: Windows CI failed
+ * because group keys (normalized) were compared against native-form paths.
+ */
 export function normalizeLyxPath(p: string): string {
-  return slash(path.resolve(p));
+  const win = /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
+  const resolved = win ? path.win32.resolve(p) : path.resolve(p);
+  return slash(resolved);
 }
 
 /**

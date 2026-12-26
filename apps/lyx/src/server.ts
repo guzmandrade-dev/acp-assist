@@ -48,7 +48,7 @@ import {
 } from './lyx/prompts.js';
 import { verifyParagraphSelection, normalizeForCompare, isLikelyMatch } from './lyx/verification.js';
 import { findClassLayouts } from './lyx/layouts.js';
-import { createGroupResolver, type DocumentGroup, type GroupMember, type GroupResolver } from './lyx/groups.js';
+import { createGroupResolver, normalizeLyxPath, type DocumentGroup, type GroupMember, type GroupResolver } from './lyx/groups.js';
 import {
   UNSAVED_KEY,
   contextOmittedNote,
@@ -330,11 +330,14 @@ export function createServer(options: ServerOptions & {
         '/api/session/:id/save-consent',
         ctx.wrap(async (req, res) => {
           const session = ctx.getSession(req.params['id']);
-          const docPath = (req.body?.path as string | undefined)?.trim();
-          if (!docPath) {
+          const rawPath = (req.body?.path as string | undefined)?.trim();
+          if (!rawPath) {
             res.status(400).json({ error: 'path is required' });
             return;
           }
+          // Panel input: canonicalize so the consent key matches the
+          // conversation key form (Windows CI, live 2026-12-26).
+          const docPath = normalizeLyxPath(rawPath);
           const group = await groups.resolve(docPath).catch(() => null);
           const key = group ? group.key : docPath;
           session.state.saveConsent.add(key);
@@ -387,10 +390,18 @@ function createLyxBackend(
    * already-open buffer) and re-resolve the session's document state.
    * Returns true when the active document is `path` afterwards.
    */
+  /** Canonical key of a raw getFilename reply (UNSAVED_KEY when empty). */
+  function activeReplyKey(raw: string): string {
+    return raw.trim() ? normalizeLyxPath(raw) : UNSAVED_KEY;
+  }
+
   async function switchEditorTo(session: CompanionSession<LyxState>, path: string): Promise<boolean> {
+    // Callers pass canonical paths (documentPath/runDocKey/group members);
+    // normalize defensively so a native-form input still matches LyX's reply.
+    const target = path === UNSAVED_KEY ? path : normalizeLyxPath(path);
     try {
-      await session.state.lyx.request('file-open', path);
-      const back = await pollUntil(async () => (await session.state.lyx.getFilename()) === path, {
+      await session.state.lyx.request('file-open', target);
+      const back = await pollUntil(async () => activeReplyKey(await session.state.lyx.getFilename().catch(() => '')) === target, {
         timeoutMs: TIMINGS.documentSwitchPollMs,
         intervalMs: 50,
       });
@@ -460,7 +471,7 @@ function createLyxBackend(
     const runKey = session.state.runDocKey;
     if (runKey === null || runKey === UNSAVED_KEY) return false;
     const raw = await session.state.lyx.getFilename().catch(() => '');
-    const key = raw.trim() ? raw.trim() : UNSAVED_KEY;
+    const key = activeReplyKey(raw);
     if (key === runKey) return false;
     appLog.event(
       'lyx',
@@ -479,8 +490,10 @@ function createLyxBackend(
     const raw = await session.state.lyx.getFilename();
     // LyX's empty reply (and the write-only fallback's unresolvable title)
     // mean an unsaved buffer — normalize to null so the conversation key
-    // is the UNSAVED_KEY pseudo-key, never the empty string.
-    const path = raw.trim() ? raw : null;
+    // is the UNSAVED_KEY pseudo-key, never the empty string. Non-empty
+    // replies are canonicalized (forward slashes) so every downstream
+    // comparison and key is form-insensitive (Windows CI, live 2026-12-26).
+    const path = raw.trim() ? normalizeLyxPath(raw) : null;
     const newKey = path ?? UNSAVED_KEY;
     session.state.documentPath = path;
     // Multi-file group: a master and its included children share ONE
@@ -1364,12 +1377,12 @@ function createLyxBackend(
       // Never dispatch clear+reload into a DIFFERENT buffer: re-resolve the
       // active document and switch back to the file we just wrote when it
       // moved mid-write (live-found 2026-12-19).
-      const activeNow = (await session.state.lyx.getFilename().catch(() => '')) || UNSAVED_KEY;
+      const activeNow = activeReplyKey(await session.state.lyx.getFilename().catch(() => ''));
       if (activeNow !== filePath) {
         appLog.event('lyx', `fallback wrote ${filePath} while active is ${activeNow}: switching back before reload`);
         await switchEditorTo(session, filePath);
       }
-      const activeAfter = (await session.state.lyx.getFilename().catch(() => '')) || UNSAVED_KEY;
+      const activeAfter = activeReplyKey(await session.state.lyx.getFilename().catch(() => ''));
       reloadedOk = activeAfter === filePath ? await reloadPreservingCursor(session) : false;
       // Verify from the file on disk (the reload reply is not trustworthy).
       const check = await readDocumentSnapshot(session, filePath);
@@ -1453,7 +1466,7 @@ function createLyxBackend(
       session.state.docSnapshot = null;
       // Same settle + active-buffer guard as the rewrite fallback.
       await sleep(400);
-      const activeNow = (await session.state.lyx.getFilename().catch(() => '')) || UNSAVED_KEY;
+      const activeNow = activeReplyKey(await session.state.lyx.getFilename().catch(() => ''));
       if (activeNow !== filePath) {
         appLog.event(
           'lyx',
@@ -1461,7 +1474,7 @@ function createLyxBackend(
         );
         await switchEditorTo(session, filePath);
       }
-      const activeAfter = (await session.state.lyx.getFilename().catch(() => '')) || UNSAVED_KEY;
+      const activeAfter = activeReplyKey(await session.state.lyx.getFilename().catch(() => ''));
       const reloadedOk = activeAfter === filePath ? await reloadPreservingCursor(session) : false;
       // Verify from the re-read file, never from the reload reply.
       const check = await readDocumentSnapshot(session, filePath);
@@ -1805,7 +1818,7 @@ function createLyxBackend(
       // reaches THAT buffer — refuse instead of editing the wrong document.
       const rawNow = await session.state.lyx.getFilename();
       try {
-        await ensureRunDocument(session, rawNow.trim() ? rawNow.trim() : UNSAVED_KEY);
+        await ensureRunDocument(session, activeReplyKey(rawNow));
       } catch (e) {
         logError('[lyx] message run aborted (active document changed)', e);
         throw e;
@@ -2171,10 +2184,12 @@ function createLyxBackend(
      * done via file-open, which activates an already-open buffer.
      */
     async switchDocument(session, target) {
-      await session.state.lyx.request('file-open', target);
+      // Panel input: canonicalize so the poll comparison is form-insensitive.
+      const canon = target.trim() ? normalizeLyxPath(target) : target;
+      await session.state.lyx.request('file-open', canon);
       // Wait until LyX actually switched (bounded poll instead of a fixed
       // sleep); on timeout we fall through and report whatever is active.
-      await pollUntil(async () => (await session.state.lyx.getFilename()) === target, {
+      await pollUntil(async () => activeReplyKey(await session.state.lyx.getFilename().catch(() => '')) === canon, {
         timeoutMs: TIMINGS.documentSwitchPollMs,
         intervalMs: 50,
       });
@@ -2200,7 +2215,10 @@ function createLyxBackend(
       // Cross-file runs: the bubble's edit may have landed in another file
       // (the run has already switched back). Route the undo there, then
       // return the editor to the previously active file.
-      const requested = opts?.path?.trim();
+      const rawRequested = opts?.path?.trim();
+      // Panel input: canonicalize so the knownDocuments lookup and the
+      // snapshot matching below are form-insensitive (Windows CI 2026-12-26).
+      const requested = rawRequested ? normalizeLyxPath(rawRequested) : '';
       if (requested && requested !== beforePath) {
         if (!session.knownDocuments.has(requested)) {
           throw new Error(`Refusing to undo in an unknown document: ${requested}`);

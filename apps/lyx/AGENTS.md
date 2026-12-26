@@ -188,6 +188,38 @@ Problems surfaced and their fixes:
   mutates the file mid-prompt; asserts the error frame, no applied
   frame, user's edit intact on disk).
 
+### Windows CI path-form fix (2026-12-26, v1.26.0 release blocker)
+
+The v1.26.0 tag push failed the `test (lyx, windows-latest)` job: 7 tests
+(active-document 5, edit-file 2) — every failure the same root cause.
+Group keys come from `normalizeLyxPath` (forward slashes, "like LyX's
+replies") while `documentPath` flowed in whatever form the client
+returned, so on Windows `C:\...` (native) never equaled `C:/...`
+(canonical): conversationKey assertions mismatched, and the undo route's
+`knownDocuments.has(nativePath)` lookup threw → HTTP 500. Linux was
+green because native == canonical there.
+
+Fix (one canonical form inside the server):
+- `normalizeLyxPath` resolves Windows-form inputs (drive letter / UNC)
+  through `path.win32` regardless of host OS, so the canonical form is
+  deterministic and unit-testable everywhere (groups.test.ts covers
+  `C:\...`, `C:/./...`, UNC, fixed-point).
+- `refreshActiveDocument` canonicalizes the raw getFilename reply before
+  storing `documentPath`; new `activeReplyKey` helper canonicalizes raw
+  replies at every comparison site (switchEditorTo poll, recoverRunDocument,
+  applyActionInner, both file-write fallbacks' active-buffer guards,
+  switchDocument poll).
+- External path inputs are canonicalized on entry: undo `opts.path`,
+  save-consent `body.path`, switchDocument `target`.
+- Test harnesses construct document paths via `normalizeLyxPath`
+  (identity on POSIX) — active-document, edit-file, save-consent,
+  save-as-history, conversations.
+
+Rule: every path comparison inside the server must be form-insensitive
+(canonical on both sides); harness document paths go through
+`normalizeLyxPath`. multi-action.test.ts needed no changes (no
+server-reported path assertions; comparisons are now form-insensitive).
+
 ### Rejected / deferred alternatives
 
 - Standalone `.lyx` editor in Electron (rebuilds LyX, loses the actual editor).

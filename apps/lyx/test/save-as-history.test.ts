@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { ContentBlock } from '@agentclientprotocol/sdk';
 import { createServer, type AgentRunner } from '../src/server.js';
+import { normalizeLyxPath } from '../src/lyx/groups.js';
 import { UNSAVED_KEY, loadHistory } from '@acp-assist/core';
 import type { LyxServerClient } from '../src/lyxserver/client.js';
 import type { RawClipboard } from '../src/clipboard/lyx-clipboard.js';
@@ -245,9 +246,11 @@ describe('save-as history migration', () => {
     // The placeholder path exists on disk (it can collide with a real
     // same-named file, e.g. an older newfile2.lyx — the write-only title
     // fallback used to alias it).
-    const placeholder = path.join(dir, 'newfile2.lyx');
+    const placeholder = normalizeLyxPath(path.join(dir, 'newfile2.lyx'));
     await fs.writeFile(placeholder, fakeDocText(), 'utf8');
-    const savedPath = path.join(dir, 'CV ACP Assist.lyx');
+    // Canonical form, like LyX's replies — the server canonicalizes
+    // documentPath and keys history by it (Windows CI, live 2026-12-26).
+    const savedPath = normalizeLyxPath(path.join(dir, 'CV ACP Assist.lyx'));
     // Deferred: our buffer-write opens Save As, but the user completes it
     // only after the message run finished.
     const lyx = fakeLyx(placeholder, 'deferred');
@@ -275,9 +278,11 @@ describe('save-as history migration', () => {
 
   it('records directly under the saved path when Save As completes during our save', async () => {
     const { dir, historyDir } = await makeDirs();
-    const placeholder = path.join(dir, 'newfile3.lyx');
+    const placeholder = normalizeLyxPath(path.join(dir, 'newfile3.lyx'));
     await fs.writeFile(placeholder, fakeDocText(), 'utf8');
-    const savedPath = path.join(dir, 'CV ACP Assist.lyx');
+    // Canonical form, like LyX's replies — the server canonicalizes
+    // documentPath and keys history by it (Windows CI, live 2026-12-26).
+    const savedPath = normalizeLyxPath(path.join(dir, 'CV ACP Assist.lyx'));
     const lyx = fakeLyx(placeholder, 'immediate', savedPath);
     const h = await startHarness(lyx, dir, historyDir);
     cleanups.push(() => new Promise<void>((r) => h.server.close(() => r())));
@@ -294,7 +299,9 @@ describe('save-as history migration', () => {
 
   it('moves the (unsaved) conversation to the path when a truly untitled buffer is saved', async () => {
     const { dir, historyDir } = await makeDirs();
-    const savedPath = path.join(dir, 'CV ACP Assist.lyx');
+    // Canonical form, like LyX's replies — the server canonicalizes
+    // documentPath and keys history by it (Windows CI, live 2026-12-26).
+    const savedPath = normalizeLyxPath(path.join(dir, 'CV ACP Assist.lyx'));
     // Pipe-mode unsaved buffer: server-get-filename replies '' -> (unsaved).
     const lyx = fakeLyx('', 'deferred');
     const h = await startHarness(lyx, dir, historyDir);
@@ -313,8 +320,8 @@ describe('save-as history migration', () => {
 
   it('never migrates on a plain switch between two saved documents', async () => {
     const { dir, historyDir } = await makeDirs();
-    const docA = path.join(dir, 'a.lyx');
-    const docB = path.join(dir, 'b.lyx');
+    const docA = normalizeLyxPath(path.join(dir, 'a.lyx'));
+    const docB = normalizeLyxPath(path.join(dir, 'b.lyx'));
     await fs.writeFile(docA, fakeDocText(), 'utf8');
     // docB is created "just now" (fresh mtime) on purpose: the fresh-mtime
     // signal alone must NOT migrate — the source key is not a placeholder.
