@@ -2097,6 +2097,18 @@ function createLyxBackend(
         ? options.lyxFactory()
         : new LyxServerClient({
             fallbacks: createWriteOnlyFallbacks(options.clipboard, () => knownDocuments),
+            // Linux only: on the shared .out FIFO a reply addressed to another
+            // client name means a second process holds the LyX pipe open and
+            // readers are stealing each other's replies (live-found
+            // 2026-12-26). On Windows foreign replies are normal broadcast.
+            onForeignReply:
+              process.platform === 'win32'
+                ? undefined
+                : (line) =>
+                    appLog.event(
+                      'lyx',
+                      `pipe reply for another client arrived on this reader (another process shares the LyX pipe — replies are being stolen): ${line}`,
+                    ),
           });
       await lyx.start();
       if (lyx.mode === 'write-only') {

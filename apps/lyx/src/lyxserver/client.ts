@@ -12,6 +12,16 @@
  *
  * The .in connection is persistent; the .out connection auto-reconnects.
  *
+ * Unix (Linux/macOS) shared-FIFO cycle locking (live-found 2026-12-26; see
+ * AGENTS.md "Linux shared-FIFO hazard + the cycle-lock fix"): the .out FIFO
+ * is shared by ALL readers and each reply's bytes go to exactly one of
+ * them, so persistent readers steal each other's replies. On non-Windows
+ * every request therefore runs as a lock-held cycle — an O_EXCL lockfile
+ * (<pipeBase>.lock) serializes clients, and the .out reader is an
+ * O_NONBLOCK fd polled with synchronous reads, open only while the lock is
+ * held. Windows keeps the persistent readLoop (per-client broadcast
+ * buffers, no contention).
+ *
  * Write-only fallback mode: on Windows builds whose zero-length overlapped
  * WriteFile changed semantics (Oct 2026 updates), LyX resets every fresh
  * .out connection at connect (upstream LyX bug; see AGENTS.md "Live-test
@@ -28,6 +38,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
+import { StringDecoder } from 'node:string_decoder';
 import { pollUntil } from '@acp-assist/core';
 import { TIMINGS } from '../timings.js';
 import {
@@ -56,6 +67,17 @@ export interface LyxServerOptions {
   writeOnlyGraceMs?: number;
   /** Substitutes for the reply-dependent reads in write-only mode. */
   fallbacks?: LyxWriteOnlyFallbacks;
+  /**
+   * Called when an INFO/ERROR reply addressed to a DIFFERENT client name
+   * arrives on this client's .out reader (throttled to one call per 5s).
+   * On Windows this is normal (LyX broadcasts every reply to all connected
+   * clients); on Linux the .out FIFO is shared by all readers, so a foreign
+   * reply means another process holds the pipe open and readers compete
+   * for bytes — each foreign line is a reply its addressee never got
+   * (live-found 2026-12-26). Wired to the app logger in server.ts on
+   * non-Windows platforms only.
+   */
+  onForeignReply?: (line: string) => void;
 }
 
 /** Read-path substitutes used while the pipe is deaf (see module comment). */
@@ -99,6 +121,16 @@ export type LyxClientMode = 'pipe' | 'write-only';
 
 export class LyxPipeError extends Error {}
 
+/** True when a process with this pid exists (EPERM counts as alive). */
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
 interface Waiter {
   func: string;
   resolve: (line: string | undefined) => void;
@@ -126,6 +158,48 @@ export class LyxServerClient extends EventEmitter {
   private requestQueue = new Map<string, Promise<unknown>>();
 
   private inFd: number | null = null;
+  /**
+   * The live cycle reader fd (non-blocking), tracked so stop() can close
+   * it. Non-blocking + synchronous polled reads means NO read is ever
+   * pending in the threadpool: a closed fd leaves no zombie read that
+   * could steal the next writer's data (live-found 2026-12-26 — a closed
+   * fs.ReadStream keeps one read() blocked in the kernel and eats the
+   * next cycle's first reply; reproduced standalone).
+   */
+  private outFd: number | null = null;
+  /**
+   * Windows only: the persistent readLoop stream, tracked so stop() can
+   * close it on teardown (the Unix cycled path uses outFd instead). A
+   * torn-down session's lingering reader would otherwise keep consuming
+   * replies (live-found 2026-12-26).
+   */
+  private winOutStream: fs.ReadStream | null = null;
+  private readonly onForeignReply: ((line: string) => void) | null;
+  /** Throttle timestamp for onForeignReply (one report per 5s). */
+  private foreignReplyAt = 0;
+  /**
+   * Linux/macOS shared-FIFO cycle locking (live-found 2026-12-26). On Unix
+   * the .in/.out FIFOs are shared by ALL readers: any reader with a
+   * pending read() steals replies addressed to other clients (app vs
+   * lyx-mcp vs leaked zombie readers caused 8s-timeout storms that
+   * survived restarts). So on non-Windows each request runs as a lock-held
+   * CYCLE: an O_EXCL lockfile serializes clients, and the .out reader is
+   * an O_NONBLOCK fd polled with synchronous reads — open only while the
+   * lock is held, and never with a read() in flight, so closing it is
+   * theft-free. Windows keeps the persistent readLoop: LyX broadcasts
+   * per-client buffers there.
+   */
+  private readonly useCycleLock: boolean;
+  private readonly lockPath: string;
+  private lockFd: number | null = null;
+  /**
+   * Cycles currently active in THIS client instance. Cycles of one client
+   * overlap freely on the single held OS lock (they share the dispatch /
+   * waiter namespace, so cross-delivered replies still resolve correctly);
+   * the OS lock serializes against OTHER clients (other processes, and
+   * other instances in this process — same pid ⇒ same clientName).
+   */
+  private cycleHolders = 0;
   private helloPending = false;
   /**
    * Pending teardown of the .out reader that last delivered a reply, if
@@ -149,8 +223,11 @@ export class LyxServerClient extends EventEmitter {
     this.deafProbeMs = options.deafProbeMs ?? TIMINGS.deafProbeMs;
     this.writeOnlyGraceMs = options.writeOnlyGraceMs ?? TIMINGS.writeOnlyGraceMs;
     this.fallbacks = options.fallbacks ?? null;
+    this.onForeignReply = options.onForeignReply ?? null;
     this.inPath = `${this.pipeBase}.in`;
     this.outPath = `${this.pipeBase}.out`;
+    this.useCycleLock = process.platform !== 'win32';
+    this.lockPath = `${this.pipeBase}.lock`;
   }
 
   /** True if the pipe appears to exist right now (LyX running, server enabled). */
@@ -184,6 +261,31 @@ export class LyxServerClient extends EventEmitter {
     // as a multi-hour CI hang in the pipe-mock suite, 2026-11-26). The async
     // open pends in the kernel and can be raced against a timer.
     this.inFd = await this.openPipeWriteBounded(this.inPath, 10_000);
+    if (this.useCycleLock) {
+      // Linux/macOS: probe under the inter-client lock with a non-blocking
+      // polled reader, then run every request as a lock-held cycle — NO
+      // persistent .out reader (any pending read would steal other
+      // clients' replies).
+      let deaf: boolean;
+      await this.acquireCycleLock(this.deafProbeMs * 2 + 2_000);
+      try {
+        deaf = await this.probeOutCycled();
+      } finally {
+        this.releaseCycleLock();
+      }
+      if (deaf) {
+        // Deaf pipe: hello still went out via .in (commands dispatch; LyX
+        // registers clients from the .in hello alone), but no echo can ever
+        // arrive. Assume registered so stop() sends the freeing "bye"
+        // (LyX's client list caps at 10, leaked slots are permanent).
+        this.mode = 'write-only';
+        this.helloPending = false;
+        this.emit('write-only');
+        return;
+      }
+      this.mode = 'pipe';
+      return;
+    }
     const probe = await this.probeOut();
     if (probe.deaf) {
       // Deaf pipe: hello still went out via .in (commands dispatch; LyX
@@ -356,10 +458,279 @@ export class LyxServerClient extends EventEmitter {
       }
       this.inFd = null;
     }
+    // Close the cycle reader fd too (non-blocking polled reads mean no
+    // read() is in flight, so this close is theft-free — see the outFd
+    // field comment). The poller's next readSync fails with EBADF and the
+    // cycle unwinds through its finally.
+    if (this.outFd !== null) {
+      try {
+        fs.closeSync(this.outFd);
+      } catch {
+        /* already closed */
+      }
+      this.outFd = null;
+    }
+    // Windows path: close the persistent readLoop stream (same
+    // synchronous-close + fd-detach pattern as readLoop's cycle(), so
+    // destroy() cannot double-close — the CI 2026-11-26 abort class).
+    const winStream = this.winOutStream;
+    this.winOutStream = null;
+    if (winStream) {
+      try {
+        const fd = (winStream as { fd?: number }).fd;
+        if (typeof fd === 'number') {
+          fs.closeSync(fd);
+          (winStream as { fd?: number | null }).fd = null;
+        }
+      } catch {
+        /* already closed */
+      }
+      winStream.destroy();
+    }
     for (const w of this.waiters) w.resolve(undefined);
     this.waiters.clear();
     this.dyingOut?.resolve();
     this.dyingOut = null;
+  }
+
+  // --- Linux/macOS shared-FIFO cycle locking (live-found 2026-12-26) ------
+
+  /**
+   * Acquire the inter-client pipe lock: an O_EXCL lockfile next to the
+   * pipes (Node has no fs.flock). Serializes clients across processes AND
+   * across client instances in one process (same pid ⇒ same clientName ⇒
+   * replies could not be told apart anyway). Cycles of the SAME instance
+   * overlap freely on the held lock (shared dispatch namespace). Stale
+   * locks (holder pid dead, or unparseable and over 60s old) are cleared.
+   */
+  private async acquireCycleLock(timeoutMs: number): Promise<void> {
+    if (!this.useCycleLock) return;
+    if (this.cycleHolders > 0) {
+      this.cycleHolders += 1;
+      return;
+    }
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      let fd: number;
+      try {
+        fd = fs.openSync(this.lockPath, 'wx');
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        if (this.clearStaleCycleLock()) continue;
+        if (Date.now() >= deadline) {
+          throw new LyxPipeError(
+            `LyX pipe busy: another client holds the pipe lock (${this.lockPath}) ` +
+              `for over ${Math.round(timeoutMs / 1000)}s. Close the other LyX client ` +
+              '(companion app, lyx-mcp, …) or wait for its run to finish.',
+          );
+        }
+        await sleep(25);
+        continue;
+      }
+      try {
+        fs.writeSync(fd, `${process.pid}\n`);
+      } catch {
+        /* best-effort; an unparseable lock is cleared once it is 60s old */
+      }
+      this.lockFd = fd;
+      this.cycleHolders = 1;
+      return;
+    }
+  }
+
+  /** Clear the lockfile when its holder is gone. Returns true if cleared. */
+  private clearStaleCycleLock(): boolean {
+    let content = '';
+    try {
+      content = fs.readFileSync(this.lockPath, 'utf8');
+    } catch {
+      return false;
+    }
+    const pid = Number(content.trim());
+    if (Number.isInteger(pid) && pid > 0) {
+      if (pidAlive(pid)) return false;
+    } else {
+      try {
+        if (Date.now() - fs.statSync(this.lockPath).mtimeMs < 60_000) return false;
+      } catch {
+        return false;
+      }
+    }
+    try {
+      fs.unlinkSync(this.lockPath);
+      return true;
+    } catch {
+      return false; // someone else cleared it first
+    }
+  }
+
+  private releaseCycleLock(): void {
+    if (!this.useCycleLock) return;
+    if (this.cycleHolders > 1) {
+      this.cycleHolders -= 1;
+      return;
+    }
+    this.cycleHolders = 0;
+    const fd = this.lockFd;
+    if (fd === null) return; // never held the OS lock — must not unlink another client's
+    this.lockFd = null;
+    try {
+      fs.closeSync(fd);
+    } catch {
+      /* already closed */
+    }
+    try {
+      fs.unlinkSync(this.lockPath);
+    } catch {
+      /* already gone */
+    }
+  }
+
+  /**
+   * Open the cycle's .out reader as an O_NONBLOCK fd. The open never
+   * blocks (no writer-pairing wait) and — crucially — synchronous reads
+   * on it never pend, so closing the fd leaves no zombie read() in the
+   * kernel that could steal the next writer's data (live-found
+   * 2026-12-26, reproduced standalone: a closed fs.ReadStream keeps one
+   * read() blocked and eats the next cycle's first reply). Tracked in
+   * outFd so stop() can close it.
+   */
+  private openCycleFd(): number | null {
+    try {
+      const fd = fs.openSync(this.outPath, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+      this.outFd = fd;
+      return fd;
+    } catch {
+      return null; // pipe gone (LyX closed) — callers fail via send()/timeout
+    }
+  }
+
+  private closeCycleFd(fd: number): void {
+    if (this.outFd === fd) this.outFd = null;
+    try {
+      fs.closeSync(fd);
+    } catch {
+      /* already closed (e.g. by stop()) */
+    }
+  }
+
+  /**
+   * Poll one cycle reader fd with synchronous non-blocking reads,
+   * dispatching complete lines, until the cycle is done, the deadline
+   * passes, or every writer closed (reply-then-close → returns 'eof' so
+   * the caller can reopen and keep polling). EAGAIN (writers exist, no
+   * data) just waits one poll interval. No read() is ever left in
+   * flight, so closing the fd afterwards is theft-free.
+   */
+  private async pollCycleFd(
+    fd: number,
+    isDone: () => boolean,
+    deadline: number,
+  ): Promise<'done' | 'eof'> {
+    const buf = Buffer.alloc(64 * 1024);
+    const decoder = new StringDecoder('utf8');
+    let lineBuf = '';
+    for (;;) {
+      if (isDone() || this.shuttingDown || Date.now() >= deadline) return 'done';
+      let bytes: number;
+      try {
+        bytes = fs.readSync(fd, buf, 0, buf.length, null);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'EAGAIN') {
+          await sleep(5);
+          continue;
+        }
+        return 'done'; // EBADF (stop() closed it) or a real error
+      }
+      if (bytes === 0) return 'eof'; // every writer closed (reply-then-close)
+      lineBuf += decoder.write(buf.subarray(0, bytes));
+      let idx: number;
+      while ((idx = lineBuf.indexOf('\n')) >= 0) {
+        const line = lineBuf.slice(0, idx).trim();
+        lineBuf = lineBuf.slice(idx + 1);
+        if (line) this.dispatch(line);
+      }
+    }
+  }
+
+  /**
+   * Run one lock-held cycle's reader: poll the given (already open)
+   * non-blocking fd, reopening after each reply-then-close EOF until the
+   * cycle is done. Every fd opened here is closed before returning — this
+   * method OWNS the fd lifecycle (callers must not close fds in their
+   * finally: this.outFd is shared between concurrent cycles of this
+   * client, and a stray close could hit a reused fd number).
+   */
+  private async runCycleReader(
+    firstFd: number | null,
+    isDone: () => boolean,
+    deadline: number,
+  ): Promise<void> {
+    let fd = firstFd;
+    for (;;) {
+      if (fd === null) {
+        if (isDone() || this.shuttingDown || Date.now() >= deadline) return;
+        fd = this.openCycleFd();
+        if (fd === null) {
+          await sleep(10);
+          continue;
+        }
+      }
+      const verdict = await this.pollCycleFd(fd, isDone, deadline);
+      this.closeCycleFd(fd);
+      fd = null;
+      if (verdict === 'done') return;
+      await sleep(5); // brief backoff before reopening after EOF
+    }
+  }
+
+  /**
+   * Non-blocking deaf-pipe probe for the cycled (Unix) path: open the
+   * reader fd, send the hello, and poll until deafProbeMs. Any data means
+   * healthy; a zero-byte read (every writer gone — the reset-at-connect
+   * signature) means empty-close; silence with writers present (EAGAIN)
+   * means healthy-but-busy. Two empty-closes in a row = deaf pipe.
+   */
+  private async probeOutCycled(): Promise<boolean> {
+    const attempt = async (): Promise<'data' | 'empty-close' | 'timeout'> => {
+      const fd = this.openCycleFd();
+      if (fd === null) return 'empty-close';
+      try {
+        await this.send(`LYXSRV:${this.clientName}:hello\n`);
+        this.helloPending = true;
+        const deadline = Date.now() + this.deafProbeMs;
+        const buf = Buffer.alloc(64 * 1024);
+        const decoder = new StringDecoder('utf8');
+        let lineBuf = '';
+        for (;;) {
+          if (Date.now() >= deadline) return 'timeout';
+          let bytes: number;
+          try {
+            bytes = fs.readSync(fd, buf, 0, buf.length, null);
+          } catch (e) {
+            if ((e as NodeJS.ErrnoException).code === 'EAGAIN') {
+              await sleep(5);
+              continue;
+            }
+            return 'empty-close';
+          }
+          if (bytes === 0) return 'empty-close';
+          lineBuf += decoder.write(buf.subarray(0, bytes));
+          let idx: number;
+          while ((idx = lineBuf.indexOf('\n')) >= 0) {
+            const line = lineBuf.slice(0, idx).trim();
+            lineBuf = lineBuf.slice(idx + 1);
+            if (line) this.dispatch(line);
+          }
+          return 'data';
+        }
+      } finally {
+        this.closeCycleFd(fd);
+      }
+    };
+    const first = await attempt();
+    if (first !== 'empty-close') return false;
+    return (await attempt()) === 'empty-close';
   }
 
   /** Send an LFUN and wait for its INFO/ERROR reply. Returns the reply line. */
@@ -385,6 +756,7 @@ export class LyxServerClient extends EventEmitter {
 
   private async roundTrip(func: string, arg: string, timeoutMs?: number): Promise<string> {
     const timeout = timeoutMs ?? this.timeoutMs;
+    if (this.useCycleLock) return this.roundTripCycled(func, arg, timeout);
     // Note: do NOT consume previously-unmatched replies here. The Windows
     // pipe broadcasts duplicates, and stale duplicates of earlier requests
     // would be mistaken for fresh replies. Waiters are registered before
@@ -423,6 +795,76 @@ export class LyxServerClient extends EventEmitter {
       throw new LyxPipeError(`LyX rejected "${func}": ${replyData(reply)}`);
     }
     return reply;
+  }
+
+  /**
+   * Linux/macOS round-trip as one lock-held cycle (see acquireCycleLock):
+   * the .out reader is open only while this client holds the pipe lock, so
+   * no other client's replies can be stolen (and none of ours stolen by
+   * them). Replies arriving late (after a timeout) are read and dropped by
+   * a later cycle's reader.
+   */
+  private async roundTripCycled(func: string, arg: string, timeout: number): Promise<string> {
+    await this.acquireCycleLock(timeout);
+    const deadline = Date.now() + timeout;
+    try {
+      let waiter: Waiter | null = null;
+      const result = new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (waiter) this.waiters.delete(waiter);
+          reject(
+            new LyxPipeError(`No reply from LyX for "${func}" within ${timeout}ms (LyX busy or modal open?).`),
+          );
+        }, timeout);
+        waiter = {
+          func,
+          resolve: (line?: string) => {
+            clearTimeout(timer);
+            if (line === undefined) {
+              reject(
+                new LyxPipeError(`No reply from LyX for "${func}" within ${timeout}ms (LyX busy or modal open?).`),
+              );
+            } else if (line.startsWith('ERROR:')) {
+              reject(new LyxPipeError(`LyX rejected "${func}": ${replyData(line)}`));
+            } else {
+              resolve(line);
+            }
+          },
+        };
+        this.waiters.add(waiter);
+      });
+      // Handlers attached immediately so a fast settle is never unhandled.
+      let settled = false;
+      result.then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
+      // Open the non-blocking reader BEFORE sending so the reply cannot
+      // be written to a readerless pipe (EPIPE/requeue delay on the mock;
+      // buffered-then-stolen on a shared FIFO). The open never blocks.
+      const fd = this.openCycleFd();
+      try {
+        await this.send(`LYXCMD:${this.clientName}:${func}:${arg}\n`);
+      } catch (e) {
+        if (waiter) this.waiters.delete(waiter);
+        // Ours and still open (no close+reuse has happened yet), so this
+        // close cannot hit another cycle's reused fd number.
+        if (fd !== null) this.closeCycleFd(fd);
+        throw e;
+      }
+      await this.runCycleReader(fd, () => settled || this.shuttingDown, deadline);
+      return await result;
+    } finally {
+      // No fd close here on purpose: runCycleReader owns the lifecycle of
+      // every fd it was given or opened. this.outFd is shared between
+      // concurrent cycles of this client, so a finally here could close a
+      // reused fd number owned by another cycle (fd-reuse hazard).
+      this.releaseCycleLock();
+    }
   }
 
   /** Like request(), but resolves errors/timeouts to null. */
@@ -467,10 +909,13 @@ export class LyxServerClient extends EventEmitter {
       });
     }
 
+    this.winOutStream = stream;
+
     let reopened = false;
     const cycle = () => {
       if (reopened) return; // only one retry per stream
       reopened = true;
+      if (this.winOutStream === stream) this.winOutStream = null;
       // Close the fd synchronously: fs streams close asynchronously via
       // the thread pool, and while the fd is still open a server's
       // writer-open can pair with this dying reader — its reply would
@@ -536,6 +981,20 @@ export class LyxServerClient extends EventEmitter {
           return;
         }
       }
+    } else if (m && this.onForeignReply) {
+      // A reply addressed to a DIFFERENT client reached this reader. On
+      // Windows that is normal (LyX broadcasts to every connected client);
+      // on the Linux shared FIFO it means another process holds the pipe
+      // open and readers compete for bytes — each foreign line is a reply
+      // its addressee never got (live-found 2026-12-26: lyx-mcp stealing
+      // the app's replies). Surface it (throttled) instead of dropping it
+      // silently; the caller decides whether to log it.
+      const now = Date.now();
+      if (now - this.foreignReplyAt >= 5_000) {
+        this.foreignReplyAt = now;
+        this.onForeignReply(line);
+      }
+      return;
     }
     // Unmatched lines are deliberately dropped: stale/duplicated broadcasts
     // must never be mistaken for fresh replies (see AGENTS.md), and the
@@ -883,6 +1342,7 @@ export class LyxServerClient extends EventEmitter {
       return true;
     }
     const timeout = timeoutMs ?? Math.max(this.timeoutMs, count * 50 + 2_000);
+    if (this.useCycleLock) return this.walkBulkCycled(func, lines, count, timeout);
     await this.awaitOutCycle();
     const waiters = this.waiters;
     return await new Promise<boolean>((resolve) => {
@@ -920,6 +1380,71 @@ export class LyxServerClient extends EventEmitter {
   /** Bulk `paragraph-down` walk (see walkBulk). */
   paragraphDownBulk(count: number, timeoutMs?: number): Promise<boolean> {
     return this.walkBulk('paragraph-down', count, timeoutMs);
+  }
+
+  /**
+   * Linux/macOS bulk walk as one lock-held cycle: the whole batch is sent
+   * under the lock and the counting waiter collects the N replies from the
+   * cycle's reader (reconnecting when LyX resets .out between replies).
+   */
+  private async walkBulkCycled(
+    func: string,
+    lines: string,
+    count: number,
+    timeout: number,
+  ): Promise<boolean> {
+    await this.acquireCycleLock(timeout);
+    const deadline = Date.now() + timeout;
+    let waiter: Waiter | null = null;
+    let timer: NodeJS.Timeout | null = null;
+    let finish: (ok: boolean) => void = () => {};
+    try {
+      const result = new Promise<boolean>((resolve) => {
+        let remaining = count;
+        let finished = false;
+        finish = (ok: boolean): void => {
+          if (finished) return;
+          finished = true;
+          if (timer) clearTimeout(timer);
+          if (waiter) this.waiters.delete(waiter);
+          resolve(ok);
+        };
+        waiter = {
+          func,
+          resolve: (line?: string) => {
+            if (line === undefined || line.startsWith('ERROR:')) return finish(false);
+            remaining -= 1;
+            if (remaining <= 0) return finish(true);
+            // dispatch() removes a waiter per reply — re-register for the next.
+            this.waiters.add(waiter!);
+          },
+        };
+        timer = setTimeout(() => finish(false), timeout);
+        this.waiters.add(waiter);
+      });
+      let settled = false;
+      result.then(() => {
+        settled = true;
+      });
+      const fd = this.openCycleFd();
+      let sendOk = true;
+      try {
+        await this.send(lines);
+      } catch {
+        sendOk = false;
+        if (fd !== null) this.closeCycleFd(fd); // ours, still open (see roundTripCycled)
+        finish(false);
+      }
+      if (sendOk) {
+        await this.runCycleReader(fd, () => settled || this.shuttingDown, deadline);
+      }
+      return await result;
+    } finally {
+      // No fd close here — runCycleReader owns the fd lifecycle (see
+      // roundTripCycled); this.outFd is shared between concurrent cycles.
+      if (timer) clearTimeout(timer);
+      this.releaseCycleLock();
+    }
   }
 
   /** Select the entire paragraph the cursor is in. */

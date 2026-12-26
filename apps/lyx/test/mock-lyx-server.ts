@@ -193,7 +193,7 @@ export class MockLyxServer {
     // need an explicit cleanup (the transport unlinks too, but it may be
     // killed before it gets the chance).
     if (process.platform !== 'win32') {
-      for (const suffix of ['.in', '.out', '.ctl']) {
+      for (const suffix of ['.in', '.out', '.ctl', '.lock']) {
         try {
           fs.rmSync(`${this.pipeBase}${suffix}`, { force: true });
         } catch {

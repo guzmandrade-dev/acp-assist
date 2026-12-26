@@ -6,6 +6,8 @@
  * on Linux/macOS, so the suite runs everywhere.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import { spawn } from 'node:child_process';
 import { LyxServerClient, LyxPipeError } from '../src/lyxserver/client.js';
 import { MockLyxServer } from './mock-lyx-server.js';
 
@@ -57,6 +59,44 @@ describePipe('LyXServerClient against mock LyX', () => {
     expect(client.mode).toBe('pipe');
     expect(await client.getFilename()).toBe('C:/mock/doc.lyx');
     expect(await client.getLayout()).toBe('Standard');
+  });
+
+  it('stop() closes the cycle reader fd so a torn-down client stops consuming pipe replies (live-found 2026-12-26)', async () => {
+    // Regression: stop() used to close only .in, leaving the .out reader
+    // open. On the Linux shared FIFO that leaked reader kept consuming
+    // (and dropping) replies addressed to other clients — a torn-down
+    // session stole the live session's server-get-filename replies and
+    // caused 8s-timeout storms that survived Reconnects. The cycled
+    // (Unix) reader is an O_NONBLOCK fd polled with synchronous reads, so
+    // no read() is ever in flight and closing it is theft-free. Driven at
+    // the fd level (openCycleFd simulates an in-flight cycle) so the test
+    // cannot race the mock's reply timing. The second client connects
+    // FIRST and survives the teardown — the mock transport's .in reader
+    // ends when the last writer disconnects, so sequential clients are
+    // not supported; this is also the realistic app-vs-lyx-mcp shape.
+    const { mock, client } = await startMock([{ layout: 'Standard', text: 'Hello mock' }]);
+    const second = new LyxServerClient({ pipeBase: mock.pipeBase, deafProbeMs: 60, timeoutMs: 5000 });
+    const priv = client as unknown as {
+      outFd: number | null;
+      openCycleFd(): number | null;
+    };
+    try {
+      await second.start();
+      const fd = priv.openCycleFd(); // simulate an in-flight cycle's reader
+      expect(fd).not.toBeNull();
+      expect(priv.outFd).toBe(fd);
+      client.stop(); // torn down mid-cycle
+      expect(priv.outFd).toBeNull();
+      // The fd was closed synchronously: fstat on it now fails with EBADF.
+      expect(() => fs.fstatSync(fd!)).toThrow();
+      // stop() is idempotent (afterEach stops again).
+      client.stop();
+      // The torn-down client's reader is gone: the surviving client on the
+      // same pipe round-trips cleanly (nothing is stealing its replies).
+      expect(await second.getFilename()).toBe('C:/mock/doc.lyx');
+    } finally {
+      second.stop();
+    }
   });
 
   it('serializes overlapping same-func requests', async () => {
@@ -331,5 +371,139 @@ describePipe('LyXServerClient against mock LyX', () => {
     mock.clipboardText = 'beta';
     await client.paste();
     expect(mock.paragraphs.map((p) => p.text)).toEqual(['beta', 'alpha']);
+  });
+});
+describe('LyxServerClient reply dispatch (no pipes needed)', () => {
+  it('reports replies addressed to a different client name (throttled); drops own-name and malformed lines', () => {
+    // Live-found 2026-12-26: on the Linux shared .out FIFO, a reply for
+    // another client name arriving on this reader means a second process
+    // holds the pipe open and readers are stealing each other's replies.
+    // These must be surfaced via onForeignReply instead of dropped
+    // silently (they were undiagnosable in errors.log before).
+    const seen: string[] = [];
+    const client = new LyxServerClient({
+      pipeBase: '/nonexistent-pipe-base',
+      onForeignReply: (line) => seen.push(line),
+    });
+    const dispatch = (line: string) =>
+      (client as unknown as { dispatch(l: string): void }).dispatch(line);
+
+    dispatch('INFO:lyx-acp-99999:server-get-filename:/tmp/other.lyx');
+    expect(seen).toEqual(['INFO:lyx-acp-99999:server-get-filename:/tmp/other.lyx']);
+
+    // Own client name with no matching waiter: a stale/duplicate broadcast
+    // (normal on Windows) — deliberately NOT reported as foreign.
+    dispatch(`INFO:${client.clientName}:server-get-filename:/tmp/own.lyx`);
+    expect(seen).toHaveLength(1);
+
+    // Malformed line and foreign hello echo: not INFO/ERROR replies, not
+    // reported.
+    dispatch('garbage without structure');
+    dispatch('LYXSRV:lyx-acp-99999:hello');
+    expect(seen).toHaveLength(1);
+
+    // Throttle: a second foreign reply within 5s is not reported again.
+    dispatch('ERROR:lyx-acp-99999:paste:Command disabled');
+    expect(seen).toHaveLength(1);
+  });
+
+  it('never reports foreign replies when no onForeignReply callback is wired', () => {
+    const client = new LyxServerClient({ pipeBase: '/nonexistent-pipe-base' });
+    // Must not throw.
+    (client as unknown as { dispatch(l: string): void }).dispatch(
+      'INFO:lyx-acp-99999:server-get-filename:/tmp/other.lyx',
+    );
+  });
+});
+
+// The cycle lock is the Unix (shared-FIFO) path; Windows named pipes
+// broadcast per-client buffers and need no serialization.
+const describeUnix = process.platform === 'win32' ? describe.skip : describe;
+
+describeUnix('shared-FIFO cycle lock (live-found 2026-12-26 reply-stealing storm)', () => {
+  it('two clients on one pipe take turns: interleaved requests each get their own reply', async () => {
+    // The regression test for the storm that broke the user's session:
+    // before the cycle lock, two LyxServerClient instances on one FIFO
+    // stole each other's replies — each reply's bytes go to exactly one
+    // reader, the loser dropped the line (client-name mismatch) and timed
+    // out after 8s. Proven live with lyx-mcp stealing the app's replies.
+    const mock = new MockLyxServer({ paragraphs: [{ layout: 'Standard', text: 'Hello mock' }] });
+    await mock.start();
+    const a = new LyxServerClient({ pipeBase: mock.pipeBase, deafProbeMs: 60, timeoutMs: 10_000 });
+    const b = new LyxServerClient({ pipeBase: mock.pipeBase, deafProbeMs: 60, timeoutMs: 10_000 });
+    // Distinct names so each reply is attributable (same-process clients
+    // would otherwise share the pid-based default name).
+    (a as unknown as { clientName: string }).clientName = 'cycle-test-a';
+    (b as unknown as { clientName: string }).clientName = 'cycle-test-b';
+    try {
+      await a.start();
+      await b.start();
+      // Concurrent pairs: the lock serializes the cycles.
+      for (let i = 0; i < 5; i++) {
+        const [ra, rb] = await Promise.all([
+          a.request('server-get-filename'),
+          b.request('server-get-filename'),
+        ]);
+        expect(ra).toContain('INFO:cycle-test-a:server-get-filename:');
+        expect(rb).toContain('INFO:cycle-test-b:server-get-filename:');
+      }
+      // Alternating, which is how the companion app and lyx-mcp interleave.
+      for (let i = 0; i < 3; i++) {
+        expect(await a.request('server-get-layout')).toContain('INFO:cycle-test-a:server-get-layout:');
+        expect(await b.request('server-get-filename')).toContain('INFO:cycle-test-b:server-get-filename:');
+      }
+    } finally {
+      a.stop();
+      b.stop();
+      await mock.stop();
+    }
+  });
+
+  it('overlapping different-func requests on ONE client share the held lock without deadlock', async () => {
+    // Intra-client cycles overlap on the single held OS lock (shared
+    // dispatch namespace) — this is the panel-poll-during-a-run case.
+    const { client } = await startMock([{ layout: 'Standard', text: 'Hello mock' }]);
+    const [a, b] = await Promise.all([
+      client.request('server-get-filename'),
+      client.request('server-get-layout'),
+    ]);
+    expect(a).toContain('INFO:');
+    expect(b).toContain('INFO:');
+    expect(a).toContain('server-get-filename');
+    expect(b).toContain('server-get-layout');
+  });
+
+  it('clears a stale lock left behind by a dead process', async () => {
+    const mock = new MockLyxServer({ paragraphs: [{ layout: 'Standard', text: 'Hello mock' }] });
+    await mock.start();
+    // Simulate a crashed holder: lock file naming a pid that has exited.
+    const child = spawn(process.execPath, ['-e', '']);
+    await new Promise((r) => child.on('exit', r));
+    fs.writeFileSync(`${mock.pipeBase}.lock`, `${child.pid}\n`);
+    const client = new LyxServerClient({ pipeBase: mock.pipeBase, deafProbeMs: 60, timeoutMs: 5000 });
+    try {
+      await client.start(); // the probe takes the lock — must clear the stale one
+      expect(await client.getFilename()).toBe('C:/mock/doc.lyx');
+    } finally {
+      client.stop();
+      await mock.stop();
+    }
+  });
+
+  it('fails with a clear "pipe busy" error when another live client holds the lock past the budget', async () => {
+    const mock = new MockLyxServer({ paragraphs: [{ layout: 'Standard', text: 'Hello mock' }] });
+    await mock.start();
+    // Hold the lock ourselves with a live pid (this process).
+    const lockFd = fs.openSync(`${mock.pipeBase}.lock`, 'wx');
+    fs.writeSync(lockFd, `${process.pid}\n`);
+    const client = new LyxServerClient({ pipeBase: mock.pipeBase, deafProbeMs: 60, timeoutMs: 500 });
+    try {
+      await expect(client.start()).rejects.toThrow(/pipe busy/);
+    } finally {
+      fs.closeSync(lockFd);
+      fs.rmSync(`${mock.pipeBase}.lock`, { force: true });
+      client.stop();
+      await mock.stop();
+    }
   });
 });
