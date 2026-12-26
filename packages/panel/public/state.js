@@ -153,8 +153,16 @@ export const state = {
   agentStart: 0,
   typingTimer: null,
   typingResumeTimer: null,
-  /** Document path whose conversation is currently rendered in the chat. */
+  /**
+   * Conversation key whose turns are currently rendered in the chat.
+   * For multi-file LyX documents (master + included chapters) this is the
+   * GROUP key (the master's path), so every member file shows the same
+   * shared conversation; standalone documents key by their own path.
+   */
   chatDocKey: null,
+  /** The active FILE key (old per-document chat key semantics): used for
+   *  label/change detection, distinct from chatDocKey inside a group. */
+  docFileKey: null,
   /** The empty-state element (recreated on demand). */
   emptyEl: document.getElementById('empty'),
   /** Auto-follow: pin the chat to the bottom unless the user scrolled up. */
@@ -163,6 +171,14 @@ export const state = {
   tickMsgs: [],
   /** Save-consent state (server-enforced; mirrored here to warn early). */
   activeDocPath: null,
+  /**
+   * Consent mirror key of the active document: the conversation key
+   * (group key for multi-file documents — consent is per group), else the
+   * document path.
+   */
+  activeConversationKey: null,
+  /** Multi-file group of the active document ({key, master, members}) or null. */
+  activeGroup: null,
   /** null = unknown/unsaved; otherwise whether the active doc is in a VCS. */
   docVersionControlled: null,
   /** Document paths the user already accepted this session (client mirror). */

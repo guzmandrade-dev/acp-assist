@@ -23,7 +23,7 @@ import { PANEL_CONFIG } from '../src/panel-config.js';
 
 const API_TOKEN = 'test-api-token';
 
-const fakeDocText = (marker: string, paragraphs: string[]) =>
+const fakeDocText = (marker: string, paragraphs: string[], includes: string[] = []) =>
   [
     '#LyX 2.5 created this file. For more info see https://www.lyx.org/',
     '\\lyxformat 643',
@@ -35,6 +35,18 @@ const fakeDocText = (marker: string, paragraphs: string[]) =>
     '\\begin_body',
     '',
     paragraphs.map((t) => `\\begin_layout Standard\n${marker} ${t}\n\\end_layout`).join('\n\n'),
+    ...includes.map((name) =>
+      [
+        '\\begin_layout Standard',
+        '\\begin_inset CommandInset include',
+        'LatexCommand include',
+        `filename "${name}"`,
+        'literal "true"',
+        '',
+        '\\end_inset',
+        '\\end_layout',
+      ].join('\n'),
+    ),
     '',
     '\\end_body',
     '\\end_document',
@@ -104,7 +116,9 @@ async function startHarness(replies: string[], opts: { vcs?: boolean } = {}): Pr
   if (opts.vcs !== false) await fs.mkdir(path.join(dir, '.git')); // VCS marker: no consent gate
   const master = path.join(dir, 'master.lyx');
   const chapter = path.join(dir, 'chapter1.lyx');
-  await fs.writeFile(master, fakeDocText('master', ['m one', 'm two']), 'utf8');
+  // A REAL multi-file document: the master includes the chapter, so both
+  // files form one group (shared conversation keyed under the master).
+  await fs.writeFile(master, fakeDocText('master', ['m one', 'm two'], ['chapter1.lyx']), 'utf8');
   await fs.writeFile(chapter, fakeDocText('chapter1', ['c one', 'c two']), 'utf8');
   const lyx = fakeLyx(master);
   const agent = new FakeAgent(replies);
@@ -176,8 +190,10 @@ describe('active document tracking (multi-file master/chapter)', () => {
     expect(res.status).toBe(200);
     const frames = await readSse(res);
 
-    // First frame announces the document the run is pinned to.
-    expect(frames[0]).toEqual({ document: h.chapter });
+    // First frame announces the document the run is pinned to (the active
+    // FILE) plus the conversation key (the GROUP key — master + chapter
+    // share one conversation).
+    expect(frames[0]).toEqual({ document: h.chapter, conversationKey: h.master });
     expect(frames.at(-1)).toEqual({ done: true });
     expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
 
@@ -187,9 +203,11 @@ describe('active document tracking (multi-file master/chapter)', () => {
     expect(prompt).toContain('chapter1 c one');
     expect(prompt).not.toContain('master m one');
 
-    // The turn was recorded under the chapter's conversation.
+    // The turn was recorded under the GROUP's conversation (keyed by the
+    // master), which the chapter now shares.
     const info = await (await fetch(`${h.base}/api/session/${h.sessionId}`, { headers: H })).json();
     expect(info.documentPath).toBe(h.chapter);
+    expect(info.conversationKey).toBe(h.master);
     expect(info.conversation.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -203,7 +221,7 @@ describe('active document tracking (multi-file master/chapter)', () => {
       body: JSON.stringify({ message: 'hello' }),
     });
     const frames = await readSse(res);
-    expect(frames[0]).toEqual({ document: h.master });
+    expect(frames[0]).toEqual({ document: h.master, conversationKey: h.master });
     expect(frames.at(-1)).toEqual({ done: true });
   });
 
@@ -233,7 +251,7 @@ describe('active document tracking (multi-file master/chapter)', () => {
     });
     expect(res.status).toBe(200);
     const frames = await readSse(res);
-    expect(frames[0]).toEqual({ document: h.chapter });
+    expect(frames[0]).toEqual({ document: h.chapter, conversationKey: h.master });
     expect(frames.at(-1)).toEqual({ done: true });
 
     // The prompt carries BOTH the chapter's context and the attachment text.
@@ -292,6 +310,8 @@ describe('active document tracking (multi-file master/chapter)', () => {
     const body1 = await res1.json();
     expect(body1.code).toBe('save-consent-required');
     expect(body1.documentPath).toBe(h.chapter);
+    // Consent is per GROUP: the refusal names the group key (the master).
+    expect(body1.conversationKey).toBe(h.master);
     expect(h.agent.prompts).toHaveLength(0); // the agent was never prompted
 
     // The user accepts via the modal's POST, then re-sends the same message.
@@ -301,6 +321,8 @@ describe('active document tracking (multi-file master/chapter)', () => {
       body: JSON.stringify({ path: h.chapter }),
     });
     expect(consent.ok).toBe(true);
+    // The server registered the consent under the GROUP key.
+    expect((await consent.json()).key).toBe(h.master);
     const res2 = await fetch(`${h.base}/api/session/${h.sessionId}/message/stream`, {
       method: 'POST',
       headers: H,
@@ -308,7 +330,7 @@ describe('active document tracking (multi-file master/chapter)', () => {
     });
     expect(res2.status).toBe(200);
     const frames = await readSse(res2);
-    expect(frames[0]).toEqual({ document: h.chapter });
+    expect(frames[0]).toEqual({ document: h.chapter, conversationKey: h.master });
     expect(frames.at(-1)).toEqual({ done: true });
 
     // The attachment survived the 409 and reached the agent with the chapter.
@@ -317,5 +339,84 @@ describe('active document tracking (multi-file master/chapter)', () => {
     expect(prompt).toContain('refs.bib');
     expect(prompt).toContain('Chapter one ref.');
     expect(prompt).toContain(`File: ${h.chapter}`);
+  });
+
+  it('master and chapter share ONE conversation (the group key)', async () => {
+    const h = await startHarness(['Master reply.\n[ACTION: none]', 'Chapter reply.\n[ACTION: none]']);
+    track(h);
+    const H = { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` };
+
+    // Message on the master.
+    const res1 = await fetch(`${h.base}/api/session/${h.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: H,
+      body: JSON.stringify({ message: 'question on the master' }),
+    });
+    expect(res1.status).toBe(200);
+    await readSse(res1);
+
+    // Switch to the chapter: the SAME conversation is served (group key),
+    // including the turn recorded while the master was active.
+    h.lyx.setFile(h.chapter);
+    const info = await (await fetch(`${h.base}/api/session/${h.sessionId}`, { headers: H })).json();
+    expect(info.documentPath).toBe(h.chapter);
+    expect(info.conversationKey).toBe(h.master);
+    const texts = info.conversation.map((t: { content: string }) => t.content).join('\n');
+    expect(texts).toContain('question on the master');
+    expect(texts).toContain('Master reply.');
+
+    // The documents list carries the group summary for the panel.
+    const docs = await (await fetch(`${h.base}/api/session/${h.sessionId}/documents`, { headers: H })).json();
+    expect(docs.conversationKey).toBe(h.master);
+    expect(docs.group?.master).toBe(h.master);
+    expect(docs.group?.members.map((m: { path: string }) => m.path).sort()).toEqual(
+      [h.master, h.chapter].sort(),
+    );
+
+    // A message sent on the chapter lands in the same shared conversation.
+    const res2 = await fetch(`${h.base}/api/session/${h.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: H,
+      body: JSON.stringify({ message: 'question on the chapter' }),
+    });
+    expect(res2.status).toBe(200);
+    await readSse(res2);
+    const info2 = await (await fetch(`${h.base}/api/session/${h.sessionId}`, { headers: H })).json();
+    const texts2 = info2.conversation.map((t: { content: string }) => t.content).join('\n');
+    expect(texts2).toContain('question on the master');
+    expect(texts2).toContain('question on the chapter');
+  });
+
+  it('group consent covers every member file (approve once on the chapter, send on the master)', async () => {
+    // No .git marker: outside version control, so the consent gate applies.
+    const h = await startHarness(['Done.\n[ACTION: none]'], { vcs: false });
+    track(h);
+    const H = { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` };
+
+    // Approve from the CHAPTER.
+    h.lyx.setFile(h.chapter);
+    const res1 = await fetch(`${h.base}/api/session/${h.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: H,
+      body: JSON.stringify({ message: 'chapter message' }),
+    });
+    expect(res1.status).toBe(409);
+    const consent = await fetch(`${h.base}/api/session/${h.sessionId}/save-consent`, {
+      method: 'POST',
+      headers: H,
+      body: JSON.stringify({ path: h.chapter }),
+    });
+    expect(consent.ok).toBe(true);
+
+    // Switch to the MASTER: the group consent already covers it — no 409.
+    h.lyx.setFile(h.master);
+    const res2 = await fetch(`${h.base}/api/session/${h.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: H,
+      body: JSON.stringify({ message: 'master message' }),
+    });
+    expect(res2.status).toBe(200);
+    const frames = await readSse(res2);
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
   });
 });

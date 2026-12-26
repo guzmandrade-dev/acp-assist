@@ -382,14 +382,16 @@ async function streamMessageInner(message) {
           stopReason = payload.stopped;
         } else if (payload.document) {
           // First frame of every stream: the document the SERVER resolved
-          // for this run (the pipe follows the editor's active buffer). If
-          // it differs from what the panel rendered (the user navigated to
-          // another chapter in the editor's outline between the last
-          // refresh and this send), follow it now — the turn is recorded
-          // under this document's conversation.
+          // for this run (the pipe follows the editor's active buffer).
+          // `document` is the active FILE (drives the label);
+          // `conversationKey` is the conversation the turn is recorded
+          // under — the GROUP key inside a multi-file document, so the
+          // chat follows the group, not the file.
           const doc = String(payload.document);
-          if (doc !== state.chatDocKey) {
-            state.chatDocKey = doc;
+          const convKey = payload.conversationKey ? String(payload.conversationKey) : doc;
+          state.chatDocKey = convKey;
+          if (doc !== state.docFileKey) {
+            state.docFileKey = doc;
             // '(unsaved)' stays the internal key; only the display label is translated.
             const unsaved = doc === '(unsaved)';
             const unsavedLabel = t('documents.unsavedDocument', '(unsaved document)');
@@ -587,8 +589,10 @@ async function doConnect() {
   });
   state.sessionId = info.sessionId;
   updateAgentModel(info.agentModel);
-  state.chatDocKey = info.documentPath ?? '(unsaved)';
-  setDocInfo(info.documentPath, info.versionControlled);
+  state.chatDocKey = info.conversationKey ?? info.documentPath ?? '(unsaved)';
+  state.docFileKey = info.documentPath ?? '(unsaved)';
+  state.activeGroup = info.group ?? null;
+  setDocInfo(info.documentPath, info.versionControlled, info.conversationKey);
   // PDF mode has no unsaved-document concept — the label says how to open one.
   const emptyDocLabel = CONFIG.pdfMode
     ? t('documents.noPdfOpen', '(no PDF open — attach one with +)')

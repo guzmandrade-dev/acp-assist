@@ -275,6 +275,10 @@ msgid "documents.activeChanged"
 msgstr "El documento activo ahora es {name} — este mensaje trabaja sobre ese archivo"
 
 #. js-lingui-explicit-id
+msgid "documents.sharedConversation"
+msgstr "Conversación compartida: este archivo, {master} y los demás archivos incluidos comparten un mismo registro de chat"
+
+#. js-lingui-explicit-id
 msgid "documents.activeDocument"
 msgstr "Documento activo"
 

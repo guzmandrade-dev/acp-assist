@@ -48,6 +48,7 @@ import {
 } from './lyx/prompts.js';
 import { verifyParagraphSelection, normalizeForCompare, isLikelyMatch } from './lyx/verification.js';
 import { findClassLayouts } from './lyx/layouts.js';
+import { createGroupResolver, type DocumentGroup, type GroupMember, type GroupResolver } from './lyx/groups.js';
 import {
   UNSAVED_KEY,
   contextOmittedNote,
@@ -128,6 +129,21 @@ export interface LyxState {
   clipboard: LyxClipboard;
   /** Active document path, refreshed from LyX on every request. */
   documentPath: string | null;
+  /**
+   * Conversation key of the active document: the multi-file group's
+   * topmost master path when the active file belongs to a master/child
+   * group (master + chapters share ONE chat log), else the document path
+   * (UNSAVED_KEY when unsaved). Set by refreshActiveDocument; read by the
+   * backend's conversationKey (the core store's keyOf).
+   */
+  conversationKey: string;
+  /**
+   * The multi-file group of the active document (master + include
+   * closure), or null when the file stands alone. Set by
+   * refreshActiveDocument; drives the shared conversation key, the
+   * group context section, and cross-file edit-target validation.
+   */
+  group: DocumentGroup | null;
   /**
    * Parsed document snapshot, cached per (path, mtimeMs). One request
    * parses the document ONCE: every save() bumps the file's mtime, so the
@@ -268,6 +284,9 @@ export function createServer(options: ServerOptions & {
   /** Test hook: inject a fake LyXServerClient instead of the real pipe. */
   lyxFactory?: () => LyxServerClient;
 }) {
+  // Multi-file group detection, shared by the backend and the save-consent
+  // route (consent is per GROUP: approving the master covers its chapters).
+  const groups = createGroupResolver();
   return createCompanionServer({
     panelConfig: options.panelConfig,
     publicDir: options.publicDir ?? panelPublicDir(),
@@ -279,16 +298,17 @@ export function createServer(options: ServerOptions & {
     apiToken: options.apiToken,
     sessionIdleMs: options.sessionIdleMs,
     extractText: extractAttachmentText,
-    backend: createLyxBackend(options),
+    backend: createLyxBackend(options, groups),
     agentFactory: options.agentFactory,
     extraRoutes: (app, ctx) => {
       // --- save consent ------------------------------------------------------
       /**
        * Record that the user accepted the conditions for saving a document
-       * that lives outside version control (asked once per document path,
-       * per session; see the gate in readStep). The disk save itself is
-       * only performed by the message flow, so consent is purely a
-       * session-state flag.
+       * that lives outside version control. Consent is per CONVERSATION
+       * key: for a multi-file document the group key (the master's path),
+       * so approving the master covers every included chapter — matching
+       * the shared conversation. The disk save itself is only performed by
+       * the message flow, so consent is purely a session-state flag.
        */
       app.post(
         '/api/session/:id/save-consent',
@@ -299,8 +319,10 @@ export function createServer(options: ServerOptions & {
             res.status(400).json({ error: 'path is required' });
             return;
           }
-          session.state.saveConsent.add(docPath);
-          res.json({ ok: true, path: docPath });
+          const group = await groups.resolve(docPath).catch(() => null);
+          const key = group ? group.key : docPath;
+          session.state.saveConsent.add(key);
+          res.json({ ok: true, path: docPath, key });
         }),
       );
     },
@@ -318,6 +340,7 @@ function createLyxBackend(
     agentFactory?: (settings: AgentSettings) => AgentRunner;
     lyxFactory?: () => LyxServerClient;
   },
+  groups: GroupResolver,
 ): CompanionBackend<LyxState, ActionOutcome> {
   // Edit-choreography failures are SSE frames + history meta, which never
   // reach errors.log — log them here so a dev (`npm start`) run leaves a
@@ -435,12 +458,32 @@ function createLyxBackend(
 
   async function refreshActiveDocument(session: CompanionSession<LyxState>): Promise<string | null> {
     const prevKey = session.state.documentPath ?? UNSAVED_KEY;
+    const prevConvKey = session.state.conversationKey ?? prevKey;
     const raw = await session.state.lyx.getFilename();
     // LyX's empty reply (and the write-only fallback's unresolvable title)
     // mean an unsaved buffer — normalize to null so the conversation key
     // is the UNSAVED_KEY pseudo-key, never the empty string.
     const path = raw.trim() ? raw : null;
     const newKey = path ?? UNSAVED_KEY;
+    session.state.documentPath = path;
+    // Multi-file group: a master and its included children share ONE
+    // conversation, keyed under the topmost master's path (lyx/groups.ts).
+    // Resolution follows the actual include links, never directory
+    // membership; failures degrade to "no group" (per-file keying).
+    let group: DocumentGroup | null = null;
+    if (path) {
+      group = await groups.resolve(path).catch(() => null);
+      if (group && group.candidates.length > 1) {
+        appLog.event(
+          'lyx',
+          `multi-file group of ${path}: several masters include it ` +
+            `(${group.candidates.join(', ')}); using ${group.key}`,
+        );
+      }
+    }
+    const convKey = group ? group.key : newKey;
+    session.state.group = group;
+    session.state.conversationKey = convKey;
     if (newKey !== prevKey) {
       // The pipe follows LyX's ACTIVE buffer — a change here is either the
       // user switching tabs/windows in LyX or a multi-instance setup where
@@ -448,15 +491,15 @@ function createLyxBackend(
       // mid-run change aborts the run (runDocKey pin), and without this
       // line the abort looks like the session "jumped" documents by itself.
       appLog.event('lyx', `active document: ${prevKey} -> ${newKey}`);
-      await migrateIfSaveAs(session, prevKey, newKey);
+      await migrateIfSaveAs(session, prevConvKey, convKey);
     }
-    session.state.documentPath = path;
     if (path) {
       session.knownDocuments.add(path);
-      await session.ensureConversation(path);
-    } else {
-      await session.ensureConversation( UNSAVED_KEY);
+      // Group members join the selector too: switching to any chapter is
+      // one file-open away, and they share this conversation.
+      if (group) for (const m of group.members) session.knownDocuments.add(m.path);
     }
+    await session.ensureConversation(convKey);
     return path;
   }
 
@@ -503,8 +546,26 @@ function createLyxBackend(
     }
   }
 
-  function conversationKey(session: CompanionSession<LyxState>): string {
-    return session.state.documentPath ?? UNSAVED_KEY;
+  function currentConversationKey(session: CompanionSession<LyxState>): string {
+    // The group key when the active file belongs to a multi-file document
+    // (set by refreshActiveDocument), else the document path.
+    return session.state.conversationKey ?? session.state.documentPath ?? UNSAVED_KEY;
+  }
+
+  /** Panel-facing summary of the active document's multi-file group. */
+  function groupInfo(session: CompanionSession<LyxState>) {
+    const g = session.state.group;
+    return g
+      ? {
+          key: g.key,
+          master: g.master,
+          members: g.members.map((m: GroupMember) => ({
+            path: m.path,
+            name: m.name,
+            isMaster: m.isMaster,
+          })),
+        }
+      : null;
   }
 
   /**
@@ -1521,6 +1582,8 @@ function createLyxBackend(
         lyx,
         clipboard: new LyxClipboard(options.clipboard),
         documentPath: null,
+        conversationKey: UNSAVED_KEY,
+        group: null,
         docSnapshot: null,
         fileUndoStack: [],
         saveConsent: new Set(),
@@ -1536,13 +1599,38 @@ function createLyxBackend(
     },
 
     conversationKey(session) {
-      return session.state.documentPath ?? UNSAVED_KEY;
+      return currentConversationKey(session);
     },
 
     // The stream announces the run's document as its first frame so the
     // panel can follow an active-buffer switch (outline navigation to an
-    // included chapter) even if it missed the editor-side refresh.
+    // included chapter) even if it missed the editor-side refresh. The
+    // frame carries BOTH the active file (label) and the conversation key
+    // (group key for multi-file documents — the chat follows the group,
+    // not the file).
     announceDocument: true,
+
+    announceFrame(session) {
+      return {
+        document: session.state.documentPath ?? UNSAVED_KEY,
+        conversationKey: currentConversationKey(session),
+      };
+    },
+
+    /**
+     * Seed the document selector with the group members of every known
+     * document: history files are keyed under the group master, so the
+     * chapters would otherwise be missing from the selector after a
+     * restart until each is activated once.
+     */
+    async expandKnownDocuments(_session, keys) {
+      const expanded = new Set<string>(keys);
+      for (const key of keys) {
+        const group = await groups.resolve(key).catch(() => null);
+        if (group) for (const m of group.members) expanded.add(m.path);
+      }
+      return [...expanded];
+    },
 
     async statusSummary() {
       const probe = new LyxServerClient();
@@ -1555,6 +1643,8 @@ function createLyxBackend(
         active,
         versionControlled: active ? await isVersionControlled(active) : null,
         documents: [...session.knownDocuments],
+        conversationKey: currentConversationKey(session),
+        group: groupInfo(session),
       };
     },
 
@@ -1576,6 +1666,8 @@ function createLyxBackend(
         active,
         versionControlled: active ? await isVersionControlled(active) : null,
         documents: [...session.knownDocuments],
+        conversationKey: currentConversationKey(session),
+        group: groupInfo(session),
       };
     },
 
@@ -1627,7 +1719,9 @@ function createLyxBackend(
         layout,
         outline,
         lyxMode: session.state.lyx.mode,
-        conversation: session.conversations.get(session.state.documentPath ?? UNSAVED_KEY) ?? [],
+        conversationKey: currentConversationKey(session),
+        group: groupInfo(session),
+        conversation: session.conversations.get(currentConversationKey(session)) ?? [],
       };
     },
 
@@ -1643,14 +1737,16 @@ function createLyxBackend(
         // Save-consent gate: the save below overwrites the file on disk
         // with the assistant's edits. In a VCS working tree the previous
         // state is recoverable; outside one it is not, so the user must
-        // have accepted that condition for THIS document path first
-        // (modal in the panel UI; the client retries after POSTing
-        // /save-consent).
+        // have accepted that condition first (modal in the panel UI; the
+        // client retries after POSTing /save-consent). Consent is per
+        // CONVERSATION key — for a multi-file document the group key, so
+        // approving the master covers every included chapter.
         const docPath = session.state.documentPath;
+        const consentKey = currentConversationKey(session);
         if (
           docPath &&
           !(await isVersionControlled(docPath)) &&
-          !session.state.saveConsent.has(docPath)
+          !session.state.saveConsent.has(consentKey)
         ) {
           return {
             blocked: {
@@ -1659,6 +1755,7 @@ function createLyxBackend(
                 error: 'This document is not under version control. Accept that the assistant saves changes to the file before sending a message.',
                 code: 'save-consent-required',
                 documentPath: docPath,
+                conversationKey: consentKey,
               },
             },
           };

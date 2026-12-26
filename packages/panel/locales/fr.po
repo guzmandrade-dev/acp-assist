@@ -275,6 +275,10 @@ msgid "documents.activeChanged"
 msgstr "Le document actif est désormais {name} — ce message s'applique à ce fichier"
 
 #. js-lingui-explicit-id
+msgid "documents.sharedConversation"
+msgstr "Conversation partagée : ce fichier, {master} et les autres fichiers inclus partagent un même journal de discussion"
+
+#. js-lingui-explicit-id
 msgid "documents.activeDocument"
 msgstr "Document actif"
 

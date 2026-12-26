@@ -47,19 +47,23 @@ export const HAS_SAVE_CONSENT = Boolean(CONFIG.hasSaveConsent) && Boolean(consen
  */
 export function updateConsentWarn() {
   if (!consentWarnEl) return;
+  const consentKey = state.activeConversationKey ?? state.activeDocPath;
   consentWarnEl.hidden = !(
     HAS_SAVE_CONSENT &&
     state.activeDocPath &&
     state.docVersionControlled === false &&
-    !state.saveConsentPaths.has(state.activeDocPath)
+    !state.saveConsentPaths.has(consentKey)
   );
 }
 
 /** Track the active document + its VCS status; toggle the warning badges.
  *  The active path is tracked even without save-consent (PDF mode uses it
- *  as "the active PDF"); only the VCS warning is gated on HAS_SAVE_CONSENT. */
-export function setDocInfo(docPath, versionControlled) {
+ *  as "the active PDF"); only the VCS warning is gated on HAS_SAVE_CONSENT.
+ *  `conversationKey` is the consent mirror key (the group key for
+ *  multi-file LyX documents — consent is per group, see the server). */
+export function setDocInfo(docPath, versionControlled, conversationKey) {
   state.activeDocPath = docPath || null;
+  state.activeConversationKey = conversationKey ?? docPath ?? null;
   if (!HAS_SAVE_CONSENT) return;
   state.docVersionControlled = versionControlled ?? null;
   if (vcsWarnEl) vcsWarnEl.hidden = !(state.activeDocPath && state.docVersionControlled === false);
@@ -175,23 +179,30 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.consentResolver) state.consentResolver(false);
 });
 
-/** POST the save-consent acceptance for a path on the CURRENT session. */
+/** POST the save-consent acceptance for a path on the CURRENT session.
+ *  Returns the consent key the server registered (the group key for
+ *  multi-file documents), or null when the POST failed. */
 async function postSaveConsent(docPath) {
   try {
-    await api(`/api/session/${state.sessionId}/save-consent`, {
+    const r = await api(`/api/session/${state.sessionId}/save-consent`, {
       method: 'POST',
       body: JSON.stringify({ path: docPath }),
     });
+    return typeof r?.key === 'string' ? r.key : null;
   } catch {
     /* stale session: the server re-asks via the stream's 409 */
+    return null;
   }
 }
 
-/** Register consent for a path on the client mirror + the server session. */
+/** Register consent for a path on the client mirror + the server session.
+ *  The mirror keys by the consent key (group key for multi-file
+ *  documents), so approving the master clears the badge on every chapter. */
 async function registerConsent(docPath) {
-  if (state.saveConsentPaths.has(docPath)) return;
-  state.saveConsentPaths.add(docPath);
-  await postSaveConsent(docPath);
+  const key = state.activeConversationKey ?? docPath;
+  if (state.saveConsentPaths.has(key)) return;
+  const serverKey = await postSaveConsent(docPath);
+  state.saveConsentPaths.add(serverKey ?? key);
   updateConsentWarn();
 }
 

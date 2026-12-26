@@ -61,9 +61,13 @@ export async function switchDocument(path) {
     );
     docEl.textContent = r.active ?? t('documents.unsavedDocument', '(unsaved document)');
     docEl.title = r.active ?? '';
-    setDocInfo(r.active, r.versionControlled);
+    setDocInfo(r.active, r.versionControlled, r.conversationKey);
+    state.activeGroup = r.group ?? null;
+    updateGroupHint();
     // Each document has its own conversation history — after switching,
-    // re-render the chat from the newly active document's history.
+    // re-render the chat from the newly active document's history. Inside
+    // a multi-file group the conversation key does not change (master +
+    // chapters share one log), so the chat correctly stays put.
     await refreshChatForDocument(r.active);
     await refreshStatus();
     await refreshDocuments();
@@ -87,10 +91,14 @@ docSelect.addEventListener('change', () => {
 });
 
 /**
- * Each document has its own conversation history. Track which document's
- * conversation is rendered; when the editor's active document changes (dropdown
- * switch, tab change in the editor, file open), reload that document's history.
- * A no-op when the active document hasn't changed.
+ * Conversation keying: each document has its own conversation history,
+ * EXCEPT multi-file LyX documents — a master and its included chapters
+ * share ONE conversation keyed under the master (the server's
+ * `conversationKey`). Track which conversation is rendered; when the
+ * editor's active document changes (dropdown switch, tab change in the
+ * editor, file open), reload that conversation. Inside a group the key
+ * does not change on file switches, so the chat correctly stays put.
+ * A no-op when the conversation hasn't changed.
  *
  * `opts.intro: false` skips the start-working modal — used by the pre-send
  * refresh, where the modal would race the message (the server-side consent
@@ -103,19 +111,41 @@ docSelect.addEventListener('change', () => {
  * syncs on the next composer interaction / window focus.
  */
 export async function refreshChatForDocument(active, opts = {}) {
-  const key = active ?? '(unsaved)';
-  if (key === state.chatDocKey) return;
   const info = await withbridgeBusy(api(`/api/session/${state.sessionId}`));
   // The fetch re-reads the active document — trust its answer over the
   // caller's (possibly stale) snapshot.
-  state.chatDocKey = info.documentPath ?? '(unsaved)';
+  const fileKey = info.documentPath ?? '(unsaved)';
+  const convKey = info.conversationKey ?? fileKey;
+  state.docFileKey = fileKey;
+  state.activeGroup = info.group ?? null;
+  // The label follows the active FILE (not the group key).
+  const unsaved = fileKey === '(unsaved)';
+  docEl.textContent = unsaved ? t('documents.unsavedDocument', '(unsaved document)') : fileKey;
+  docEl.title = unsaved ? '' : fileKey;
+  updateGroupHint();
+  if (convKey === state.chatDocKey) return;
+  state.chatDocKey = convKey;
   renderConversation(info.conversation ?? []);
   if (opts.intro === false) return;
-  // The active document changed: show the start-working modal for it (once
-  // per document per panel session) and apply the conversation choice in
-  // place — no reconnect, so pending attachments and composer text survive.
+  // The conversation changed: show the start-working modal for it (once
+  // per conversation per panel session — per GROUP inside a multi-file
+  // document) and apply the conversation choice in place — no reconnect,
+  // so pending attachments and composer text survive.
   const intro = await maybeShowDocIntro();
   if (intro?.accepted) await applyDocIntroChoice(intro.choice);
+}
+
+/** Tooltip on the document label: names the shared conversation when the
+ *  active file belongs to a multi-file group (master + included chapters
+ *  share one chat log). */
+function updateGroupHint() {
+  if (!docEl) return;
+  const base = state.activeDocPath ?? '';
+  const g = state.activeGroup;
+  docEl.title =
+    g && state.activeDocPath && state.activeDocPath !== g.master
+      ? `${base}\n${t('documents.sharedConversation', 'Shared conversation: this file, {master} and the other included files share one chat log', { master: g.master.split(/[\\\\/]/).pop() })}`
+      : base;
 }
 
 export async function refreshDocuments(opts = {}) {
@@ -123,11 +153,13 @@ export async function refreshDocuments(opts = {}) {
   try {
     const r = await withbridgeBusy(api(`/api/session/${state.sessionId}/documents`));
     updateDocSelector(r.active, r.documents);
-    setDocInfo(r.active, r.versionControlled);
+    setDocInfo(r.active, r.versionControlled, r.conversationKey);
+    state.activeGroup = r.group ?? null;
     if (r.active) {
       docEl.textContent = r.active;
       docEl.title = r.active;
     }
+    updateGroupHint();
     if (opts.chat !== false) await refreshChatForDocument(r.active, opts);
   } catch {
     /* ignore */

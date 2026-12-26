@@ -203,6 +203,23 @@ export interface CompanionBackend<
    * presentable path (LO URLs, ONLYOFFICE, PDF mode).
    */
   announceDocument?: boolean;
+  /**
+   * Optional shape override for the announce frame (LyX multi-file groups:
+   * the frame carries the active FILE as `document` for the panel label
+   * and the conversation GROUP key as `conversationKey` for the chat).
+   * Defaults to `{ document: conversationKey(session) }`.
+   */
+  announceFrame?(session: CompanionSession<TState>): Record<string, unknown>;
+  /**
+   * Optional expansion of the history-seeded document list (LyX: add the
+   * multi-file group members of every known master so chapters appear in
+   * the selector after a restart, not only the master whose path keys the
+   * shared history file).
+   */
+  expandKnownDocuments?(
+    session: CompanionSession<TState>,
+    keys: string[],
+  ): Promise<string[]>;
   /** History replay rendering (block pattern + target suffix). */
   replayOptions: HistoryReplayOptions;
 
@@ -549,7 +566,11 @@ export function createCompanionServer<TState>(
       // Seed the document selector with paths from previous sessions (LyX's
       // pipe has no "list buffers" LFUN; LO tracks urls as it goes).
       if (options.historyDir) {
-        for (const docPath of await listKnownDocuments(options.historyDir)) {
+        let seedKeys = await listKnownDocuments(options.historyDir);
+        if (backend.expandKnownDocuments) {
+          seedKeys = await backend.expandKnownDocuments(session, seedKeys);
+        }
+        for (const docPath of seedKeys) {
           session.knownDocuments.add(docPath);
         }
       }
@@ -764,7 +785,9 @@ export function createCompanionServer<TState>(
       // document label/chat key to it — the user may have switched editor
       // tabs (e.g. an included chapter via the outline) since the last
       // panel-side refresh.
-      if (backend.announceDocument) send({ document: backend.conversationKey(session) });
+      if (backend.announceDocument) {
+        send(backend.announceFrame?.(session) ?? { document: backend.conversationKey(session) });
+      }
 
       // Attachments are consumed by this message (chat-app semantics).
       const attachments = session.attachments;
