@@ -149,7 +149,9 @@ describe('review prompts', () => {
 // --- the report loop (fake agent) -------------------------------------------------
 
 function fakeAgent(replies: string[], capture?: { contents: ContentBlock[][] }) {
-  return (): AgentRunner => ({
+  // Matches the real agentFactory seam: (settings: AgentSettings) => AgentRunner.
+  // The settings argument is ignored by the fake.
+  return (_settings?: AgentSettings): AgentRunner => ({
     start: async () => undefined,
     stop: () => undefined,
     createSession: async () => undefined,

@@ -451,9 +451,9 @@ describe('writerAdapter context', () => {
   });
 
   it('renders the selection block only when a selection exists', () => {
-    expect(writerAdapter.buildSelectionBlock({ hasSelection: false, text: null, cursorStyle: 'Standard', calc: null })).toBe('');
+    expect(writerAdapter.buildSelectionBlock({ hasSelection: false, text: null, cursorStyle: 'Standard', calc: null, slidesSelection: null })).toBe('');
     expect(
-      writerAdapter.buildSelectionBlock({ hasSelection: true, text: 'sel text', cursorStyle: 'Standard', calc: null }),
+      writerAdapter.buildSelectionBlock({ hasSelection: true, text: 'sel text', cursorStyle: 'Standard', calc: null, slidesSelection: null }),
     ).toContain('sel text');
   });
 
@@ -498,7 +498,7 @@ describe('writerAdapter applyAction insert-table', () => {
     const calls: EditPayload[] = [];
     const doc = writerDoc([['a', 'Standard'], ['b', 'Standard']]);
     const out = parseAction('```writer\n| H1 | H2 |\n| --- | --- |\n| a | b |\n```\n[ACTION: insert-table p1]');
-    const r = await writerAdapter.applyAction(recordingBridge(calls), doc, { hasSelection: false, text: null, cursorStyle: null, calc: null }, out);
+    const r = await writerAdapter.applyAction(recordingBridge(calls), doc, { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null }, out);
     expect(calls).toEqual([
       { mode: 'insert-table', target: 1, tracked: true, paragraphs: undefined, rows: [['H1', 'H2'], ['a', 'b']], header: true },
     ]);
@@ -510,8 +510,8 @@ describe('writerAdapter applyAction insert-table', () => {
     const doc = writerDoc([['a', 'Standard']]);
     await writerAdapter.applyAction(
       recordingBridge(calls), doc,
-      { hasSelection: false, text: null, cursorStyle: null, calc: null },
-      { action: 'insert-table', target: 0, address: null, block: null, grid: null, table: [['only']], tagNote: null, startedAt: '' },
+      { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null },
+      { action: 'insert-table', target: 0, address: null, block: null, grid: null, table: [['only']], tagNote: null },
     );
     expect(calls[0]?.target).toBe(0);
     expect(calls[0]?.header).toBe(false);
@@ -520,8 +520,8 @@ describe('writerAdapter applyAction insert-table', () => {
     await expect(
       writerAdapter.applyAction(
         recordingBridge(calls2), doc,
-        { hasSelection: false, text: null, cursorStyle: null, calc: null },
-        { action: 'insert-table', target: 1, address: null, block: null, grid: null, table: [], tagNote: null, startedAt: '' },
+        { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null },
+        { action: 'insert-table', target: 1, address: null, block: null, grid: null, table: [], tagNote: null },
       ),
     ).rejects.toThrow(/markdown table/);
     expect(calls2).toEqual([]);
@@ -532,14 +532,14 @@ describe('writerAdapter applyAction insert-table', () => {
     const doc = writerDoc([['a', 'Standard'], ['b', 'Standard']]);
     const RED = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     await writerAdapter.applyAction(recordingBridge(calls), doc,
-      { hasSelection: false, text: null, cursorStyle: null, calc: null },
-      { action: 'insert-image', target: 1, address: null, block: null, grid: null, image: { src: RED }, tagNote: null, startedAt: '' });
+      { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null },
+      { action: 'insert-image', target: 1, address: null, block: null, grid: null, image: { src: RED }, tagNote: null });
     await writerAdapter.applyAction(recordingBridge(calls), doc,
-      { hasSelection: false, text: null, cursorStyle: null, calc: null },
-      { action: 'add-comment', target: 2, address: null, block: null, grid: null, comment: 'note', tagNote: null, startedAt: '' });
+      { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null },
+      { action: 'add-comment', target: 2, address: null, block: null, grid: null, comment: 'note', tagNote: null });
     await writerAdapter.applyAction(recordingBridge(calls), doc,
-      { hasSelection: false, text: null, cursorStyle: null, calc: null },
-      { action: 'page-break', target: 2, address: null, block: null, grid: null, tagNote: null, startedAt: '' });
+      { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null },
+      { action: 'page-break', target: 2, address: null, block: null, grid: null, tagNote: null });
     const [img, com, pb] = calls;
     expect(img?.mode).toBe('insert-image');
     expect(img?.target).toBe(1);
@@ -575,15 +575,15 @@ describe('writerAdapter applyAction insert-table', () => {
     } as unknown as BridgeClient;
     const doc = writerDoc([['a', 'Standard'], ['b', 'Standard']]);
     const out = parseAction('Need the full paragraph first.\n[ACTION: read-paragraph p2]');
-    const r = await writerAdapter.applyAction(bridge, doc, { hasSelection: false, text: null, cursorStyle: null, calc: null }, out);
+    const r = await writerAdapter.applyAction(bridge, doc, { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null }, out);
     expect(edits).toEqual([]);
     expect(r.description).toBe('[ACTION: read-paragraph p2] full text of [p2] (Standard):\nfull text of p2');
 
     await expect(
-      writerAdapter.applyAction(bridge, doc, { hasSelection: false, text: null, cursorStyle: null, calc: null }, parseAction('[ACTION: read-paragraph p9]')),
+      writerAdapter.applyAction(bridge, doc, { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null }, parseAction('[ACTION: read-paragraph p9]')),
     ).rejects.toThrow(/does not exist/);
     await expect(
-      writerAdapter.applyAction(bridge, doc, { hasSelection: false, text: null, cursorStyle: null, calc: null }, parseAction('[ACTION: read-paragraph]')),
+      writerAdapter.applyAction(bridge, doc, { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null }, parseAction('[ACTION: read-paragraph]')),
     ).rejects.toThrow(/needs a valid paragraph number/);
   });
 });
@@ -636,6 +636,7 @@ const calcSel = (calc: CalcInfo | null = calcInfo()) => ({
   text: null,
   cursorStyle: null,
   calc,
+  slidesSelection: null,
 });
 
 describe('parseCalcAction', () => {

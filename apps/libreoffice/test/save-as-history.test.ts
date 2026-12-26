@@ -79,7 +79,7 @@ class MutableBridge extends BridgeClient {
       truncated: false,
     });
   }
-  override events(since: number) {
+  override events(since: number): Promise<{ events: { seq: number; type: string; ts: string }[]; last: number }> {
     return new Promise((resolve) =>
       setTimeout(() => resolve({ events: [], last: since }), 25),
     );

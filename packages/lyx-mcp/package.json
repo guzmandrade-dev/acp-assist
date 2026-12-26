@@ -21,7 +21,7 @@
   "scripts": {
     "build": "npm run build -w lyx-acp-assist && tsc && esbuild src/server.ts --bundle --platform=node --format=cjs --target=node22 --main-fields=module,main --outfile=dist/bundle.cjs --banner:js=\"#!/usr/bin/env node\"",
     "dev": "tsc --watch",
-    "typecheck": "npm run build -w lyx-acp-assist && tsc --noEmit",
+    "typecheck": "npm run build -w lyx-acp-assist && tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "test": "npm run build -w lyx-acp-assist && vitest run",
     "pack:dist": "npm run build && npm pack --pack-destination dist"
   },

@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AcpClient, modelInfoFromConfigOptions } from '../src/index.js';
+import type { UsageInfo } from '../src/index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = path.join(here, 'fixtures', 'thought-agent.mjs');
@@ -25,7 +26,7 @@ describe('AcpClient prompt loop (fixture agent over stdio)', () => {
       await client.createSession('test-session');
       const thoughts: string[] = [];
       const chunks: string[] = [];
-      const tools = [];
+      const tools: Array<{ id: string; title: string; status: string; kind: string }> = [];
       const reply = await client.prompt('test-session', [{ type: 'text', text: 'hi' }], {
         onChunk: (c) => chunks.push(c),
         onThought: (c) => thoughts.push(c),
@@ -56,7 +57,7 @@ describe('AcpClient prompt loop (fixture agent over stdio)', () => {
     await client.start();
     try {
       await client.createSession('test-session');
-      const usages = [];
+      const usages: UsageInfo[] = [];
       await client.prompt('test-session', [{ type: 'text', text: 'hi' }], {
         onUsage: (u) => usages.push(u),
         timeoutMs: 20_000,

@@ -11,7 +11,7 @@
   "scripts": {
     "build": "npm run build -w @acp-assist/panel && npm run build -w @acp-assist/core && tsc && tsc -p tsconfig.preload.json",
     "dev": "tsc --watch",
-    "typecheck": "npm run build -w @acp-assist/panel && npm run build -w @acp-assist/core && tsc --noEmit",
+    "typecheck": "npm run build -w @acp-assist/panel && npm run build -w @acp-assist/core && tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "start": "npm run build && electron ./dist/electron/main.js",
     "test": "npm run build -w @acp-assist/panel && npm run build -w @acp-assist/core && vitest run",
     "test:watch": "vitest",

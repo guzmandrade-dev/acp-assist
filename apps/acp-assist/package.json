@@ -12,7 +12,7 @@
   "scripts": {
     "build": "npm run build -w @acp-assist/panel -w @acp-assist/core -w lyx-acp-assist -w libreoffice-acp-assist -w onlyoffice-acp-assist && tsc && tsc -p tsconfig.preload.json",
     "dev": "tsc --watch",
-    "typecheck": "npm run build -w @acp-assist/panel -w @acp-assist/core -w lyx-acp-assist -w libreoffice-acp-assist -w onlyoffice-acp-assist && tsc --noEmit",
+    "typecheck": "npm run build -w @acp-assist/panel -w @acp-assist/core -w lyx-acp-assist -w libreoffice-acp-assist -w onlyoffice-acp-assist && tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "start": "npm run build && electron ./dist/electron/main.js",
     "test": "npm run build -w @acp-assist/panel -w @acp-assist/core -w lyx-acp-assist -w libreoffice-acp-assist -w onlyoffice-acp-assist && vitest run",
     "test:watch": "vitest",

@@ -362,7 +362,9 @@ function fakeLyx(
       return true;
     },
   };
-  return { client: client as unknown as Partial<LyxServerClient>, clip };
+  // Keep the fake-specific props (calls, setFile, mode) visible to tests
+  // while still relating the client to LyxServerClient at the factory seam.
+  return { client: client as unknown as Partial<LyxServerClient> & typeof client, clip };
 }
 
 const rawClipboard: RawClipboard = {
@@ -432,7 +434,9 @@ async function startHarness(
   });
   if (!res.ok) throw new Error(`session create failed: ${res.status}`);
   const info = await res.json();
-  return { base, sessionId: info.sessionId, agent, lyx, doc, server };
+  // Tests only read .prompts off harness.agent, and only on runs built with
+  // FakeAgent/FailingAgent (both expose it); agent overrides never do.
+  return { base, sessionId: info.sessionId, agent: agent as FakeAgent, lyx, doc, server };
 }
 
 async function readSse(res: Response) {
@@ -1723,10 +1727,10 @@ describe('multi-action prompt helpers', () => {
   });
 
   it('describes an applied action compactly', () => {
-    expect(describeAction({ action: 'move', body: null, target: 3, target2: 1 })).toBe(
+    expect(describeAction({ action: 'move', body: null, target: 3, target2: 1, targetFile: null })).toBe(
       '[ACTION: move p3 p1]',
     );
-    expect(describeAction({ action: 'insert-top', body: null, target: null, target2: null })).toBe(
+    expect(describeAction({ action: 'insert-top', body: null, target: null, target2: null, targetFile: null })).toBe(
       '[ACTION: insert-top]',
     );
   });

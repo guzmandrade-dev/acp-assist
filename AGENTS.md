@@ -4,6 +4,15 @@ Monorepo: `apps/lyx` + `apps/libreoffice` + `apps/onlyoffice` +
 `apps/acp-assist` over npm workspaces, shared code in `packages/core`
 (`@acp-assist/core`) and `packages/panel` (`@acp-assist/panel`).
 
+- Every workspace typechecks its TESTS as well as `src`: each has a
+  `tsconfig.test.json` (extends the base config, `noEmit`, `rootDir: "."`,
+  `noUncheckedIndexedAccess` off for test ergonomics) wired into the
+  workspace `typecheck` script after the src check. The base tsconfigs
+  only `include: src/**` (their `rootDir: ./src` would break build output
+  if widened) — keep the two configs in sync when compiler options
+  change. Added 2026-12-26 after a broken test import sailed through
+  because test files were never typechecked.
+
 - Do not commit or open PRs without explicit user approval; do not create
   worktrees; work on the user's local branch. Finish tasks with changes
   ready to commit.

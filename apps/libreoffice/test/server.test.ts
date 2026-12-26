@@ -6,7 +6,7 @@ import http from 'node:http';
 import type { Server } from 'node:http';
 import { createServer, type AgentRunner, type AgentSettings } from '../src/server.js';
 import { PANEL_CONFIG } from '../src/panel-config.js';
-import { BridgeClient, BridgeError, type BridgeDocument, type EditPayload, type BridgeStatus, type BridgeDocumentEntry } from '../src/bridge/client.js';
+import { BridgeClient, BridgeError, type BridgeDocument, type EditPayload, type BridgeStatus, type BridgeDocumentEntry, type BlockParagraph } from '../src/bridge/client.js';
 
 /** Fixed API bearer token for these HTTP-level tests. */
 const API_TOKEN = 'test-api-token';
@@ -71,7 +71,9 @@ class FakeBridge extends BridgeClient {
 
   override edit(payload: EditPayload) {
     this.edits.push(payload);
-    const paras = payload.paragraphs ?? [];
+    // This fake models Writer only; Impress's plain-string paragraphs are
+    // not exercised here, so narrow the union for the map below.
+    const paras = (payload.paragraphs ?? []) as BlockParagraph[];
     const plain = (p: { style: string | null; runs: Array<{ text: string }> }) => ({
       text: p.runs.map((r) => r.text).join(''),
       style: p.style ?? 'Standard',
@@ -109,7 +111,7 @@ class FakeBridge extends BridgeClient {
     for (const wake of this.eventsWaiters.splice(0)) wake();
   }
 
-  override events(since: number) {
+  override events(since: number): Promise<{ events: { seq: number; type: string; ts: string }[]; last: number }> {
     const fresh = this.eventsQueue.filter((e) => e.seq > since);
     if (fresh.length > 0) {
       return Promise.resolve({ events: fresh, last: fresh[fresh.length - 1]!.seq });
@@ -378,7 +380,7 @@ describe('server message loop (fake agent + fake bridge)', () => {
 
     const created = await fetch(`${url}/api/session`, { method: 'POST', headers: { authorization: 'Bearer ' + API_TOKEN } });
     expect(created.status).toBe(200);
-    const session = (await created.json()) as { sessionId: string };
+    const session = (await created.json()) as { sessionId: string; documentPath: string; outline: string };
     expect(session.documentPath).toBe('file:///fake/doc.odt');
     expect(session.outline).toContain('[p2]');
 
@@ -435,7 +437,7 @@ describe('server message loop (fake agent + fake bridge)', () => {
           options?.onThought?.('Let me read the document. ');
           options?.onThought?.('Paragraph p2 is the insertion point.');
           options?.onChunk?.('All good. ');
-          options?.onToolCall?.({ title: 'read file', status: 'completed', kind: 'read' });
+          options?.onToolCall?.({ id: 'read-file', title: 'read file', status: 'completed', kind: 'read' });
           return 'All good. [ACTION: none]';
         },
       }),
@@ -515,7 +517,7 @@ describe('server message loop (fake agent + fake bridge)', () => {
       // resulting BridgeError would trigger the healing proxy's real-bridge
       // recovery (pickBridge) and hijack the test whenever a real bridge is
       // running on the machine (fails locally, passes in CI).
-      override events(since: number) {
+      override events(since: number): Promise<{ events: { seq: number; type: string; ts: string }[]; last: number }> {
         return new Promise((resolve) =>
           setTimeout(() => resolve({ events: [], last: since }), 25),
         );
@@ -594,7 +596,7 @@ describe('server message loop (fake agent + fake bridge)', () => {
       // resulting BridgeError would trigger the healing proxy's real-bridge
       // recovery (pickBridge) and hijack the test whenever a real bridge is
       // running on the machine (fails locally, passes in CI).
-      override events(since: number) {
+      override events(since: number): Promise<{ events: { seq: number; type: string; ts: string }[]; last: number }> {
         return new Promise((resolve) =>
           setTimeout(() => resolve({ events: [], last: since }), 25),
         );

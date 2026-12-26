@@ -80,7 +80,7 @@ const recordingBridge = (calls: EditPayload[]) =>
     },
   }) as unknown as BridgeClient;
 
-const NO_SELECTION = { hasSelection: false, text: null, cursorStyle: null, calc: null };
+const NO_SELECTION = { hasSelection: false, text: null, cursorStyle: null, calc: null, slidesSelection: null };
 
 describe('Writer formatting fixture: parseContentBlock', () => {
   it('maps every construct to the exact style + runs structure', () => {

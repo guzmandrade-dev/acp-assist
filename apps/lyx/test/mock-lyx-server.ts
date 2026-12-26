@@ -440,18 +440,3 @@ export class MockLyxServer {
     this.moveCursor(p, start + arg.length);
   }
 }
-
-function listen(path: string, onConnection: (socket: net.Socket) => void): Promise<net.Server> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer(onConnection);
-    server.once('error', reject);
-    server.listen(path, () => resolve(server));
-  });
-}
-
-function close(server: net.Server | null): Promise<void> {
-  return new Promise((resolve) => {
-    if (!server) return resolve();
-    server.close(() => resolve());
-  });
-}

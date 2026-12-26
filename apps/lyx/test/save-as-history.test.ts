@@ -119,7 +119,11 @@ function fakeLyx(initialFile: string, saveMode: 'deferred' | 'immediate', saveAs
     async paragraphUp() {
       return false;
     },
-    async walkBulk(func: 'paragraph-down' | 'paragraph-up', count: number) {
+    async walkBulk(
+      this: { paragraphDown(): Promise<boolean>; paragraphUp(): Promise<boolean> },
+      func: 'paragraph-down' | 'paragraph-up',
+      count: number,
+    ) {
       for (let i = 0; i < count; i++) {
         const step = func === 'paragraph-down' ? this.paragraphDown : this.paragraphUp;
         if (!(await step())) return false;

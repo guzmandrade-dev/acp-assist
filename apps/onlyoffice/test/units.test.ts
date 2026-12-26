@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import http from 'node:http';
 import type { Server } from 'node:http';
@@ -275,13 +276,14 @@ describe('writerAdapter.applyAction', () => {
     selection: { selectionType: 'none', selectedText: '' },
   };
 
-  function recordingBridge(calls: Array<{ op: string; args: Record<string, unknown> }>) {
+  function recordingBridge(calls: Array<{ op: string; args: Record<string, unknown> }>): PluginBridge {
+    // Partial mock: the adapters under test only call bridge.op().
     return {
       async op<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
         calls.push({ op: name, args });
         return {} as T;
       },
-    };
+    } as unknown as PluginBridge;
   }
 
   it('maps every action to the matching plugin op', async () => {
@@ -354,7 +356,7 @@ describe('writerAdapter.applyAction', () => {
     const bridge = recordingBridge(calls);
 
     await expect(
-      writerAdapter.applyAction(bridge, doc, false, { action: 'insert', target: null, block: null }),
+      writerAdapter.applyAction(bridge, doc, false, { action: 'insert', module: 'writer', target: null, block: null }),
     ).rejects.toThrow(/content block/);
     await expect(
       writerAdapter.applyAction(bridge, doc, false, { action: 'rewrite', module: 'writer', target: null, block: [{ style: null, runs: [] }] }),
@@ -380,13 +382,14 @@ describe('calc adapter', () => {
     selection: { ranges: ['B2:C3'], anchor: 'B2', values: [['', ''], ['', '']], truncated: false },
   };
 
-  function recordingBridge(calls: Array<{ op: string; args: Record<string, unknown> }>) {
+  function recordingBridge(calls: Array<{ op: string; args: Record<string, unknown> }>): PluginBridge {
+    // Partial mock: the adapters under test only call bridge.op().
     return {
       async op<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
         calls.push({ op: name, args });
         return {} as T;
       },
-    };
+    } as unknown as PluginBridge;
   }
 
   it('parses write-cells with an A1 anchor and a TSV grid', () => {
@@ -544,13 +547,14 @@ describe('impress adapter', () => {
     selectionText: null,
   };
 
-  function recordingBridge(calls: Array<{ op: string; args: Record<string, unknown> }>) {
+  function recordingBridge(calls: Array<{ op: string; args: Record<string, unknown> }>): PluginBridge {
+    // Partial mock: the adapters under test only call bridge.op().
     return {
       async op<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
         calls.push({ op: name, args });
         return {} as T;
       },
-    };
+    } as unknown as PluginBridge;
   }
 
   it('parses rewrite-slide with its content block (title first, then body)', () => {
@@ -723,6 +727,6 @@ describe('readPluginVersion', () => {
     const p = new URL('../acp-bridge.plugin', import.meta.url);
     const exists = await fs.stat(p).then(() => true).catch(() => false);
     if (!exists) return; // artifact is gitignored — absent on fresh CI checkouts
-    expect(await readPluginVersion(p)).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(await readPluginVersion(fileURLToPath(p))).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });
