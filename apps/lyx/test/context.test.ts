@@ -127,6 +127,52 @@ describe('findMarkupProblems', () => {
     ].join('\n');
     expect(findMarkupProblems(body)).toEqual([]);
   });
+
+  it('rejects malformed include insets (live bug 2026-12-26: bare Include type + LaTeX \\include on the begin line)', () => {
+    // The agent emitted this hybrid; the paste "applied" but nothing
+    // visible landed in LyX.
+    const bad = [
+      '\\begin_layout Standard',
+      '\\begin_inset Include \\include{ch-overview.lyx}',
+      'preview false',
+      '',
+      '\\end_inset',
+      '\\end_layout',
+    ].join('\n');
+    const problems = findMarkupProblems(bad);
+    expect(problems.some((p) => p.includes('Malformed include inset'))).toBe(true);
+    expect(problems.some((p) => p.includes('CommandInset include'))).toBe(true);
+  });
+
+  it('accepts a well-formed CommandInset include', () => {
+    const good = [
+      '\\begin_layout Standard',
+      '\\begin_inset CommandInset include',
+      'LatexCommand include',
+      'filename "chapter1.lyx"',
+      'literal "true"',
+      '',
+      '\\end_inset',
+      '\\end_layout',
+    ].join('\n');
+    expect(findMarkupProblems(good)).toEqual([]);
+  });
+
+  it('does not flag raw \\include inside an ERT inset (legitimate LaTeX)', () => {
+    const ert = [
+      '\\begin_layout Standard',
+      '\\begin_inset ERT',
+      'status collapsed',
+      '',
+      '\\begin_layout Plain Layout',
+      '\\include{chapter1.lyx}',
+      '\\end_layout',
+      '',
+      '\\end_inset',
+      '\\end_layout',
+    ].join('\n');
+    expect(findMarkupProblems(ert)).toEqual([]);
+  });
 });
 
 describe('findMarkupProblems — spaces around inline insets', () => {
@@ -767,5 +813,37 @@ describe('findMarkupProblems — doubled backslashes in Formula insets', () => {
     expect(formulas).toHaveLength(2);
     expect(formulas[0]).toBe('$x^2$');
     expect(formulas[1]).toContain('alignedat');
+  });
+});
+
+
+describe('outline previews skip inset property lines', () => {
+  it('drops "preview false" property lines inside insets (live bug 2026-12-26: previews read "previewfalse" and verification compared garbage)', () => {
+    const doc = [
+      HEADER,
+      '',
+      '\\begin_body',
+      '',
+      '\\begin_layout Standard',
+      '\\begin_inset CommandInset include',
+      'LatexCommand include',
+      'filename "chapter1.lyx"',
+      'literal "true"',
+      'preview false',
+      '',
+      '\\end_inset',
+      'Real visible text.',
+      '\\end_layout',
+      '',
+      '\\end_body',
+      '\\end_document',
+      '',
+    ].join('\n');
+    const ctx = buildDocumentContext(doc);
+    expect(ctx.outline).toHaveLength(1);
+    expect(ctx.outline[0]!.preview).not.toContain('preview');
+    expect(ctx.outline[0]!.preview).not.toContain('LatexCommand');
+    expect(ctx.outline[0]!.preview).not.toContain('filename');
+    expect(ctx.outline[0]!.preview).toContain('Real visible text.');
   });
 });

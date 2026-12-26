@@ -122,6 +122,32 @@ tracking. Two features shipped together:
   end-to-end over HTTP/SSE with a file-open-capable fake), group cases in
   `test/active-document.test.ts`, parse cases in `test/server.test.ts`.
 
+### Live session findings + fixes (2026-12-26, test-multifile.lyx on Wayland)
+
+First live run of the multi-file features (user's machine, native Wayland,
+lyx2.6). The multi-file machinery itself worked end-to-end (edit-file
+switch → insert-after in the child → applied, editor returned to origin).
+Problems surfaced and their fixes:
+
+- **Invalid include markup from the agent**: it emitted
+  `\begin_inset Include \include{ch.lyx}` + a bogus `preview false`
+  property (a LaTeX/Graphics hybrid). The cheat-sheet now has an INCLUDE
+  section teaching the canonical `CommandInset include` + `filename "..."`
+  form (child files must exist on disk — shell tools or the user create
+  them; the ACP file bridge refuses .lyx writes), and `findMarkupProblems`
+  flags bare-`Include` inset types and `\include{`/`\input{` on
+  `\begin_inset` lines (ERT insets are not flagged — their LaTeX lives on
+  later lines). Live correction (user, same session): LyX did NOT
+  normalize the invalid markup — it rendered as empty paragraphs that
+  vanished when the cursor was set on them; the user added the Include
+  boxes manually (the canonical insets with `literal "false"` are
+  lyx2.6 GUI-written). The linter + cheat-sheet fixes above are what
+  keep the agent from emitting the invalid form again.
+- **Preview pollution**: `preview false` property lines leaked into
+  outline previews ("previewfalse" garbage), so paste/file-write
+  verification compared nonsense (`want=previewfalse | ...` in errors.log).
+  `INSET_PROP_LINE` now drops `preview false|true` inside insets.
+
 ### Rejected / deferred alternatives
 
 - Standalone `.lyx` editor in Electron (rebuilds LyX, loses the actual editor).

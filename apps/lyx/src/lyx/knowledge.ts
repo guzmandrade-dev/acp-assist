@@ -104,6 +104,27 @@ NAMED REFERENCE TO A LABEL
 
   \\end_inset
 
+
+INCLUDE (multi-file master documents — pull a child .lyx file into the master)
+  \\begin_layout Standard
+  \\begin_inset CommandInset include
+  LatexCommand include
+  filename "chapter1.lyx"
+  literal "true"
+
+  \\end_inset
+  \\end_layout
+
+- The inset type is CommandInset include — NEVER a bare "\\begin_inset Include"
+  and NEVER a raw LaTeX \\include{...} command (those render as literal text
+  or error boxes, not as an include; live bug 2026-12-26).
+- The child file name goes in the filename "..." property, relative to the
+  master file, exactly as written on disk. The child file must ALREADY EXIST:
+  create child .lyx files with your shell tools (complete valid .lyx documents
+  with their own header and body) or ask the user — the app's file bridge
+  refuses direct .lyx writes. LyX may normalize the inset properties on save.
+- Include insets have NO inner Plain Layout and NO preview/status properties.
+
 SPACES AROUND INSETS (the format has NO implicit spaces)
 - A newline before \\begin_inset or after \\end_inset — and the blank line
   LyX itself writes after insets — is a separator, NOT a space:

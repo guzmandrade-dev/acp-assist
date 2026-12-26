@@ -303,6 +303,28 @@ export function findMarkupProblems(body: string): string[] {
     );
   }
   if (/\\begin\{document\}/.test(body)) problems.push('\\begin{document} is LaTeX, not LyX.');
+  // Include insets (multi-file masters): the type is "CommandInset include"
+  // with the child file in a filename "..." property. A bare
+  // "\begin_inset Include" type or a raw LaTeX \include{...} on the begin
+  // line renders as literal text / an error box, NOT as an include
+  // (live-observed 2026-12-26: the agent emitted
+  // "\begin_inset Include \include{ch.lyx}" plus a bogus "preview false"
+  // property; the paste "applied" but nothing visible landed).
+  if (/\\begin_inset\s+Include\b/.test(body)) {
+    problems.push(
+      'Malformed include inset: the type must be "CommandInset include" (never a bare ' +
+        '"Include"), with LatexCommand include and the child file in a filename "..." ' +
+        'property — see the INCLUDE section of the cheat-sheet.',
+    );
+  }
+  const latexIncludeOnInsetLine = /\\begin_inset[^\n]*\\(?:include|input)\s*\{/.exec(body);
+  if (latexIncludeOnInsetLine) {
+    problems.push(
+      'A LaTeX \\include{...}/\\input{...} command appears on a \\begin_inset line. ' +
+        'Child files are included with a CommandInset include inset whose filename "..." ' +
+        'property holds the file name — never a raw \\include{...} command.',
+    );
+  }
   if (!body.includes('\\begin_layout')) {
     problems.push('No \\begin_layout block found.');
     return problems;
@@ -514,7 +536,7 @@ function findInBlocks(nodes: LyxNode[], blockTag: string, key: string): string |
  * and break the verification comparison (shifting the fuzzy windows).
  */
 const INSET_PROP_LINE =
-  /^(status\s+(open|collapsed)|key\s|literal\s|name\s|target\s|LatexCommand\s|label\s)/;
+  /^(status\s+(open|collapsed)|key\s|literal\s|name\s|target\s|LatexCommand\s|label\s|preview\s+(false|true))/;
 
 /**
  * Quoted inset arguments (`reference "eq:LotJ"`, `plural "false"`, … —
