@@ -301,6 +301,59 @@ server-reported path assertions; comparisons are now form-insensitive).
   - Replies are dropped wholesale if the un-read `outbuf_` exceeds
     `PIPE_BUFSIZE` (512) — a client that never reads `.out` eventually
     loses replies.
+- **Linux shared-FIFO hazard + the cycle-lock fix (live-found 2026-12-26,
+  "No reply from LyX for server-get-filename within 8000ms" storms).** On
+  Windows LyX broadcasts every reply into each connected `.out` client's
+  private buffer, so multiple clients coexist (each filters by client
+  name). On Linux `.in`/`.out` are single shared FIFOs: each reply's bytes
+  are delivered to EXACTLY ONE reader, and a reader whose client name
+  doesn't match (or that has no waiter) drops the line — the addressee
+  times out after 8s. Three readers were holding the user's pipe: (1) the
+  app's live session client, (2) a ZOMBIE reader leaked by a torn-down
+  session — `stop()` closed only `.in`, never the `.out` reader, and
+  (3) **lyx-mcp**, spawned by the app's OWN agent process: the user's
+  `~/.vibe/config.toml` registers `[[mcp_servers]] name = "lyx"`
+  (`lyx-mcp`), so every `vibe-acp` the app spawns brings a second pipe
+  client. Proven live by watching `/proc/<pid>/io` rchar: app requests
+  timed out while lyx-mcp's rchar grew by exactly one reply line (+108
+  bytes); a raw probe with a fresh client got instant correct replies
+  (LyX healthy, no modal, pipe not deaf). Diagnosis recipe: `fuser -v
+  <pipe>.in <pipe>.out` lists every process holding the pipe; compare
+  `/proc/<pid>/io` rchar deltas across a failing request to identify the
+  thief.
+- **The cycle-lock design (shipped 2026-12-26, `LyxServerClient` Unix
+  path) — app and lyx-mcp can now coexist.** Each request runs as a
+  lock-held CYCLE: (a) an O_EXCL lockfile at `<pipeBase>.lock` (Node has
+  no fs.flock) serializes clients across processes AND across instances in
+  one process (same pid ⇒ same clientName ⇒ replies indistinguishable);
+  stale locks (dead holder pid, or unparseable + >60s old) are cleared,
+  and a live holder past the budget fails with a clear "LyX pipe busy"
+  error; cycles of the SAME instance overlap freely on the held lock
+  (shared dispatch/waiter namespace — the panel-poll-during-a-run case).
+  (b) The `.out` reader is an **O_NONBLOCK fd polled with synchronous
+  reads** (5ms interval), open only while the cycle holds the lock.
+  Stream-based readers were tried first and REJECTED with a standalone
+  reproduction: a closed `fs.ReadStream` keeps one read() blocked in the
+  kernel (destroy() cannot cancel it), and that zombie read eats the next
+  writer's data — the same theft class as the original bug, now
+  self-inflicted on every cycle close. With O_NONBLOCK + readSync no read
+  is ever in flight, so closing the fd is theft-free; EOF (0-byte read)
+  means every writer closed (reply-then-close) and the poller reopens.
+  The deaf-pipe probe (`probeOutCycled`) uses the same polled fd: any data
+  = healthy, zero-byte read = empty-close (two in a row = deaf), EAGAIN
+  silence = healthy-but-busy. Windows keeps the persistent `readLoop`
+  (broadcast semantics, no contention). `stop()` closes both the cycle fd
+  (Unix) and the readLoop stream (Windows). `dispatch()` reports
+  foreign-client replies via `onForeignReply` (throttled 1/5s), wired in
+  server.ts to `appLog` on non-Windows only — with the lock, foreign
+  replies among cooperating clients should never happen; seeing one means
+  a NON-cooperating (old-build) client holds the pipe. Tests:
+  `lyxserver-mock.test.ts` "shared-FIFO cycle lock" (two clients taking
+  turns, intra-client overlap, stale-lock recovery, pipe-busy error).
+  **Deployment note:** the fix reaches the packaged app only via a new
+  build, and lyx-mcp only via a global reinstall — until BOTH run the
+  cycle-lock build, a mixed pair can still steal (the lock only works
+  when every client cooperates).
 
 ## Live-test debugging trail (2026-10-22 — SOLVED: upstream LyX bug, not our code)
 
