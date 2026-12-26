@@ -82,8 +82,12 @@ describe('normalizeLyxPath', () => {
     expect(normalizeLyxPath('C:/Users/x/master.lyx')).toBe('C:/Users/x/master.lyx');
   });
 
-  it('leaves POSIX absolute paths unchanged', () => {
-    expect(normalizeLyxPath('/tmp/x/master.lyx')).toBe('/tmp/x/master.lyx');
+  it('canonicalizes host-native absolute paths to forward slashes', () => {
+    // Host-agnostic invariant: canonical form = forward-slash absolute.
+    // (A root-relative '/tmp/...' input resolves against the current drive
+    // on Windows, so assert on the host-native absolute form instead.)
+    const p = path.resolve('/tmp/x/master.lyx');
+    expect(normalizeLyxPath(p)).toBe(p.replace(/\\/g, '/'));
   });
 });
 

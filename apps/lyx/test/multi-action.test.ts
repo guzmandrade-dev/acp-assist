@@ -32,6 +32,7 @@ import type { LyxServerClient } from '../src/lyxserver/client.js';
 import type { RawClipboard } from '../src/clipboard/lyx-clipboard.js';
 import { buildDocumentContext, extractBodyLayouts, findMarkupProblems, normalizeMarkupBlock, splitTopLevelParagraphs } from '../src/lyx/context.js';
 import { parse } from '../src/lyx/parser.js';
+import { normalizeLyxPath } from '../src/lyx/groups.js';
 import { fileURLToPath } from 'node:url';
 import { PANEL_CONFIG } from '../src/panel-config.js';
 
@@ -75,7 +76,11 @@ async function writeFakeDoc(
   // These tests predate the save-consent gate; their harness documents live
   // in a (marker-only) git working tree, so the disk save is ungated.
   await fs.mkdir(path.join(dir, '.git'));
-  const file = path.join(dir, 'doc.lyx');
+  // Canonical form, like LyX's replies — the server canonicalizes
+  // documentPath and dispatches canonical paths back through file-open,
+  // so the fake's state and all comparisons use the same form
+  // (Windows CI, live 2026-12-26). Identity on POSIX hosts.
+  const file = normalizeLyxPath(path.join(dir, 'doc.lyx'));
   await fs.writeFile(file, fakeDocText(paragraphs), 'utf8');
   return { file, dir, paragraphs };
 }
@@ -704,7 +709,7 @@ describe('multi-action runs over the message stream', () => {
     );
     lyxRef = harness.lyx;
     href = { base: harness.base, sessionId: harness.sessionId };
-    const other = path.join(harness.doc.dir, 'other.lyx');
+    const other = normalizeLyxPath(path.join(harness.doc.dir, 'other.lyx'));
     const otherOriginal = fakeDocText([
       { layout: 'Standard', text: 'other one' },
       { layout: 'Standard', text: 'other two' },
