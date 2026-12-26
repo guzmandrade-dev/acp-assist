@@ -13,6 +13,7 @@ import {
   createGroupResolver,
   normalizeLyxPath,
   parseIncludeFilenames,
+  type GroupResolver,
 } from '../src/lyx/groups.js';
 
 const tmpDirs: string[] = [];
@@ -218,6 +219,12 @@ describe('createGroupResolver.resolve', () => {
 });
 
 describe('createGroupResolver.findMember', () => {
+  /** Unwrap a successful findMember result (fails the test otherwise). */
+  function memberOf(result: ReturnType<GroupResolver['findMember']>) {
+    if (!result.ok) throw new Error(`expected a member, got error: ${result.error}`);
+    return result.member;
+  }
+
   async function makeGroup() {
     const dir = await makeDir();
     const master = await writeDoc(dir, 'master.lyx', includeInset('child-a.lyx') + includeInset('sub/child-b.lyx'));
@@ -231,22 +238,24 @@ describe('createGroupResolver.findMember', () => {
   it('matches by master-relative name, basename, and absolute path', async () => {
     const { master, group } = await makeGroup();
     const resolver = createGroupResolver();
-    expect(resolver.findMember(group, 'child-a.lyx').member?.path).toBe(
+    expect(memberOf(resolver.findMember(group, 'child-a.lyx')).path).toBe(
       normalizeLyxPath(path.join(path.dirname(master), 'child-a.lyx')),
     );
-    expect(resolver.findMember(group, 'sub/child-b.lyx').member?.name).toBe('sub/child-b.lyx');
-    expect(resolver.findMember(group, 'child-b.lyx').member?.name).toBe('sub/child-b.lyx');
-    expect(resolver.findMember(group, master).member?.isMaster).toBe(true);
-    expect(resolver.findMember(group, `"child-a.lyx"`).member?.name).toBe('child-a.lyx');
+    expect(memberOf(resolver.findMember(group, 'sub/child-b.lyx')).name).toBe('sub/child-b.lyx');
+    expect(memberOf(resolver.findMember(group, 'child-b.lyx')).name).toBe('sub/child-b.lyx');
+    expect(memberOf(resolver.findMember(group, master)).isMaster).toBe(true);
+    expect(memberOf(resolver.findMember(group, `"child-a.lyx"`)).name).toBe('child-a.lyx');
   });
 
   it('rejects unknown files with the member list', async () => {
     const { group } = await makeGroup();
     const resolver = createGroupResolver();
     const result = resolver.findMember(group, 'evil.lyx');
-    expect(result.member).toBeUndefined();
-    expect(result.error).toContain('not a member');
-    expect(result.error).toContain('child-a.lyx');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain('not a member');
+      expect(result.error).toContain('child-a.lyx');
+    }
   });
 
   it('rejects ambiguous basenames', async () => {
@@ -263,9 +272,9 @@ describe('createGroupResolver.findMember', () => {
     const group = (await createGroupResolver().resolve(master))!;
     const resolver = createGroupResolver();
     const amb = resolver.findMember(group, 'dup.lyx');
-    expect(amb.member).toBeUndefined();
-    expect(amb.error).toContain('several');
+    expect(amb.ok).toBe(false);
+    if (!amb.ok) expect(amb.error).toContain('several');
     // The relative form disambiguates.
-    expect(resolver.findMember(group, 'two/dup.lyx').member?.name).toBe('two/dup.lyx');
+    expect(memberOf(resolver.findMember(group, 'two/dup.lyx')).name).toBe('two/dup.lyx');
   });
 });

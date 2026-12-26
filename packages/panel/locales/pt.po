@@ -347,6 +347,14 @@ msgid "feedback.moved"
 msgstr "Movido [p{target}] para depois de [p{target2}] em {app}"
 
 #. js-lingui-explicit-id
+msgid "feedback.switchedFile"
+msgstr "Editor mudado para {file}"
+
+#. js-lingui-explicit-id
+msgid "feedback.inFile"
+msgstr "em {file}"
+
+#. js-lingui-explicit-id
 msgid "feedback.notApplied"
 msgstr "Não aplicado: {error}"
 

@@ -40,7 +40,10 @@ See that repo's README/AGENTS.md for conventions.
   (verified with a five-chapter master and Chapter 1).
 - App context is still scoped to the ACTIVE buffer only. `buildDocumentContext`
   does not recursively expand `CommandInset include`; `[pN]` addresses and all
-  edits therefore refer only to the active file. The master can expose its raw
+  edits therefore refer only to the active file. (2026-12-26 update: groups are
+  now detected and members share one conversation + gain the edit-file switch
+  action — see "Multi-file groups" below; the active-buffer [pN] invariant
+  itself is unchanged.) The master can expose its raw
   include directives when small, and an agent may read saved children with file
   tools, but that is discovery on demand, not automatic project-wide context.
   Verified end-to-end with `vibe-acp` on the five-chapter `Preliminal.lyx`
@@ -56,6 +59,68 @@ See that repo's README/AGENTS.md for conventions.
   document parsed strictly after this fix. LyX's canonical exports preserved
   exported plain text byte-for-byte; its math writer also normalized eight
   one-character subscripts such as `$p_i$` to `$p_{i}$`.
+
+### Multi-file groups: shared conversation + cross-file editing (2026-12-26)
+
+User-reported pain: with a master + chapters, chat history was per FILE, so
+edits in chapter B asked from master A landed in A's log; and since [pN]
+addresses only the active buffer, cross-file edits happened via direct file
+writes (agent shell tools / the file-write fallback), bypassing LyX change
+tracking. Two features shipped together:
+
+- **Group detection** (`src/lyx/groups.ts`): parses `\begin_inset
+  CommandInset include|input` + `filename "..."` insets from the raw file
+  (regex scan, no full parse). Forward: a master's include closure (BFS,
+  cycle-safe). Reverse: a child scans its OWN directory's *.lyx files for
+  direct includers, then walks UP to the topmost master (nested masters
+  share one group). Grouping follows include links, never directory
+  membership (project dirs hold unrelated .lyx files). Cached per file
+  mtime + dir mtime; a save invalidates only that file. Multiple masters
+  including the same child: deterministic sorted-first topmost, logged.
+- **Shared conversation**: `refreshActiveDocument` stores
+  `state.conversationKey` (group key = topmost master path) SEPARATELY from
+  `documentPath` (the file). The core store, history files
+  (`<sha256(groupKey)>.json`), conversation routes, and the stream's first
+  frame all follow the group key; the frame carries BOTH `document` (active
+  file, panel label) and `conversationKey` (chat). sessionInfo/documents/
+  switch responses carry `conversationKey` + `group` summary. Panel keys
+  the chat by conversationKey (new `state.docFileKey` keeps the old
+  file-key semantics for label/change detection); the start-working modal
+  appears once per GROUP; the doc-label tooltip names the shared
+  conversation. Existing per-file history files are left on disk; the
+  master's own history becomes the group history (same key). Selector
+  seeding expands group members (core `expandKnownDocuments` hook).
+- **Save consent is per GROUP**: POST /save-consent maps the path to its
+  group key; the readStep(1) gate checks the group key. Approving the
+  master (or any chapter) covers all member files.
+- **Cross-file editing = the edit-file switch action** (design decision,
+  user-approved 2026-12-26): `[ACTION: edit-file @ name]` opens the target
+  member in LyX (file-open via `switchEditorTo`), MOVES the run pin
+  (`runDocKey = target`), and the next readStep hands the agent the
+  target's fresh full outline — [pN] always addresses the current working
+  file, so the verified choreographies apply unchanged. Per-edit @ file
+  qualifiers were REJECTED: they would require attaching every member's
+  full outline to every prompt (~60KB for a thesis group) and make deep
+  [pN] targets unreliable. Targets are validated against group members
+  only (`groups.findMember`: absolute path / master-relative name / unique
+  basename; unknown or ambiguous → honest error). The context block gains
+  a "Multi-file document" section listing members with paragraph counts +
+  heading anchors (capped: 12 members, 10 headings each, mtime-cached) —
+  full member outlines are deliberately NOT attached. `runOriginKey`
+  (readStep(1)) remembers the start file; `afterRun` switches the editor
+  back to it when the run moved. Non-VCS targets require group consent
+  before the switch.
+- **Undo across files**: applied frames + TurnMeta carry `targetFile`
+  (the run document at apply time, stamped by the applyAction wrapper);
+  the panel routes the Undo button with `{path}`; the undo route switches
+  to that file, undoes, and returns. The fileUndoStack search takes the
+  topmost snapshot of the TARGET file and never discards other files'
+  snapshots (the old loop popped non-matching entries, which could discard
+  another file's snapshot and then fire the undo LFUN on the wrong
+  buffer). Unknown paths are refused.
+- Tests: `test/groups.test.ts` (15), `test/edit-file.test.ts` (8,
+  end-to-end over HTTP/SSE with a file-open-capable fake), group cases in
+  `test/active-document.test.ts`, parse cases in `test/server.test.ts`.
 
 ### Rejected / deferred alternatives
 

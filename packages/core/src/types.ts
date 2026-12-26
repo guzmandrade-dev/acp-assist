@@ -134,6 +134,8 @@ export interface TurnMeta {
   target?: number | null;
   /** Destination address for move/merge ([pM]). Writer (LyX) only. */
   target2?: number | null;
+  /** The file the edit landed in (LyX cross-file runs). */
+  targetFile?: string | null;
   /** Calc: A1 anchor address, when the tag carried one. */
   address?: string | null;
   /** Active bridge module (writer/calc/impress/draw) for UI labels. */

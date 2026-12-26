@@ -341,6 +341,7 @@ export function renderConversation(turns) {
                 : null,
           target: turn.meta.target ?? null,
           target2: turn.meta.target2 ?? null,
+          targetFile: turn.meta.targetFile ?? null,
           address: turn.meta.address ?? null,
           module: turn.meta.module ?? null,
           cancelled: turn.meta.result === 'cancelled',

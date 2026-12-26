@@ -75,6 +75,11 @@ export interface ActionTagGrammar {
   actions: string;
   targetPattern?: string;
   target2Pattern?: string;
+  /**
+   * Optional file qualifier capture (LyX edit-file: `@ name`), parsed
+   * after the paragraph targets. First capture group is the raw file name.
+   */
+  filePattern?: string;
 }
 
 export interface ParsedActionTag {
@@ -84,6 +89,8 @@ export interface ParsedActionTag {
   target: string | null;
   /** Raw second-target capture, or null (LyX move). */
   target2: string | null;
+  /** Raw file-qualifier capture, or null (LyX edit-file). */
+  file: string | null;
   /** The matched raw tag text (trimmed), or null. */
   rawTag: string | null;
 }
@@ -108,7 +115,7 @@ export function lastLineBeforeTrailingFence(reply: string, tagRe: RegExp): RegEx
 export function createParseActionTag(grammar: ActionTagGrammar): (reply: string) => ParsedActionTag {
   const re = new RegExp(
     `${ACTION_HEADER}\\s*(${grammar.actions})` +
-      `${grammar.targetPattern ?? ''}${grammar.target2Pattern ?? ''}\\s*\\]`,
+      `${grammar.targetPattern ?? ''}${grammar.target2Pattern ?? ''}${grammar.filePattern ?? ''}\\s*\\]`,
     'i',
   );
   return (reply: string) => {
@@ -120,6 +127,7 @@ export function createParseActionTag(grammar: ActionTagGrammar): (reply: string)
       action: (m?.[1] ?? 'none').toLowerCase(),
       target: m?.[2] ?? null,
       target2: m?.[3] ?? null,
+      file: m?.[4] ?? null,
       rawTag: m?.[0]?.trim() ?? null,
     };
   };

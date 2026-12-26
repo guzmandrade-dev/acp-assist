@@ -28,18 +28,20 @@ export function buildContinuationPrompt(
   maxActions = MAX_ACTIONS_PER_MESSAGE,
 ): string {
   const parts = [
-    'You are continuing the SAME user request after one edit was applied ' +
-      'to the live LyX document. The document context below is FRESH: ' +
-      'paragraph addresses ([pN]) may have shifted because of the edit.',
+    'You are continuing the SAME user request after the previous step ' +
+      '(an edit was applied, or the working file was switched inside a ' +
+      'multi-file document). The document context below is FRESH: ' +
+      'paragraph addresses ([pN]) may have shifted, and after an ' +
+      'edit-file switch they belong to the NEW working file.',
     '',
     'Original user request:', originalMessage,
     '',
-    'Edits already applied (do not repeat them):',
+    'Steps already done (do not repeat them):',
     ...completed.map((entry) => `- ${entry}`),
     '',
-    'If the request needs MORE edits, END your reply with exactly one ' +
-      'document action tag from the action list (rewrite-at, insert-after, ' +
-      'insert-before, insert-top, insert, rewrite, delete-at, merge, move) ' +
+    'If the request needs MORE steps, END your reply with exactly one ' +
+      'tag from the action list (rewrite-at, insert-after, insert-before, ' +
+      'insert-top, insert, rewrite, delete-at, merge, move, edit-file) ' +
       'on its own last line, and include the ```lyx block when the action ' +
       'needs content.',
     `If the request is now complete, or you need the user to answer a ` +
@@ -79,7 +81,8 @@ export function buildContinuationPrompt(
 export const LYX_REPLAY_OPTIONS = {
   blockPattern: /```lyx[\s\S]*?```/g,
   describeTarget: (m: TurnMeta) =>
-    `${m.target ? ` p${m.target}` : ''}${m.target2 ? ` p${m.target2}` : ''}`,
+    `${m.target ? ` p${m.target}` : ''}${m.target2 ? ` p${m.target2}` : ''}` +
+    `${m.targetFile ? ` @ ${m.targetFile.split(/[\\/]/).pop()}` : ''}`,
 };
 
 export function formatHistoryReplay(turns: Turn[], unseen: number): string {
@@ -149,10 +152,23 @@ export function buildAutoPrompt(
       ' When one request needs SEVERAL edits, apply the FIRST edit now and ' +
       'let the app ask you again with fresh paragraph numbers for the next ' +
       'one — do not try to plan later edits against the current outline.',
+    '- [ACTION: edit-file @ name] to SWITCH the working file inside a ' +
+      'multi-file document (only when the context lists member files): ' +
+      'the app opens that file in LyX and your NEXT reply receives its ' +
+      'fresh full outline — address paragraphs there with its own [pN] ' +
+      'ids. NO fenced block, just the tag. Use it when the user\'s request ' +
+      'needs edits in another included file (e.g. a chapter) rather than ' +
+      'the current one; use the member name exactly as the context lists ' +
+      'it. The editor returns to the original file when the request ' +
+      'finishes.',
     '',
     'Rules for document actions:',
     '- The ```lyx block must contain just the \\begin_layout ... \\end_layout ' +
       'paragraphs (no document header).',
+    '- [pN] ids always address the CURRENT working file (the "File:" line). ' +
+      'To edit another member file of a multi-file document, switch to it ' +
+      'FIRST with edit-file — never target another file\'s paragraphs from ' +
+      'this file\'s outline.',
     '- Follow the .lyx cheat-sheet below (token-format emphasis, Formula ' +
       'insets, ...).',
     '- Match the document\'s own conventions: prefer layouts that appear in ' +

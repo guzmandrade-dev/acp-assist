@@ -48,7 +48,7 @@ import { t } from './i18n.js';
  * The feedback line under an assistant reply: what was applied where
  * ("Inserted after [p5] · Undo edit"), an error, or the stopped note.
  */
-export function renderFeedback(msgDiv, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote }) {
+export function renderFeedback(msgDiv, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote, targetFile }) {
   const feedback = document.createElement('div');
   let prefix = '';
   let undoLabel = t('common.undoEdit', 'Undo edit');
@@ -114,6 +114,12 @@ export function renderFeedback(msgDiv, { applied, target, target2, address, modu
       case 'move':
         prefix = t('feedback.moved', 'Moved [p{target}] to after [p{target2}] in {app}', { target: target ?? '?', target2: target2 ?? '?', app: APP });
         break;
+      case 'edit-file':
+        // Cross-file switch inside a multi-file document: no document edit
+        // happened, so there is nothing to undo here.
+        prefix = t('feedback.switchedFile', 'Switched the editor to {file}', { file: (targetFile ?? '?').split(/[\\/]/).pop() });
+        showUndo = false;
+        break;
       default:
         prefix = t('feedback.appliedGeneric', 'Applied {applied}', { applied });
     }
@@ -122,6 +128,15 @@ export function renderFeedback(msgDiv, { applied, target, target2, address, modu
     prefix = t('feedback.documentUnchanged', 'Replied in chat — document unchanged');
   }
 
+  // Cross-file runs: the edit landed in a different file than the one
+  // currently active — say which file.
+  if (applied && applied !== 'none' && applied !== 'edit-file' && targetFile) {
+    const targetBase = targetFile.split(/[\\/]/).pop();
+    const activeBase = (state.activeDocPath ?? '').split(/[\\/]/).pop();
+    if (targetBase && targetBase !== activeBase) {
+      prefix += ` — ${t('feedback.inFile', 'in {file}', { file: targetBase })}`;
+    }
+  }
   // The server auto-corrects near-miss action tags (typos like
   // "[AACTION:") so the edit still applies; tell the user it happened.
   if (tagNote) {
@@ -142,7 +157,11 @@ export function renderFeedback(msgDiv, { applied, target, target2, address, modu
     btn.addEventListener('click', async () => {
       if (!state.sessionId || state.busy) return;
       try {
-        await withbridgeBusy(api(`/api/session/${state.sessionId}/undo`, { method: 'POST' }));
+        await withbridgeBusy(api(`/api/session/${state.sessionId}/undo`, {
+          method: 'POST',
+          // Cross-file runs: route the undo to the file the edit landed in.
+          ...(targetFile ? { body: JSON.stringify({ path: targetFile }) } : {}),
+        }));
         addSystemMessage(t('feedback.undoSent', 'Undo sent to {app}', { app: APP }));
       } catch (e) {
         addSystemMessage(t('feedback.undoFailed', 'Undo failed: {error}', { error: e.message }), true);
@@ -244,6 +263,7 @@ async function streamMessageInner(message) {
   let appliedNote = null;
   let target = null;
   let target2 = null;
+  let targetFile = null;
   let address = null;
   let module = null;
   let tagNote = null;
@@ -338,6 +358,7 @@ async function streamMessageInner(message) {
           appliedNote = payload.note ?? null;
           target = payload.target ?? null;
           target2 = payload.target2 ?? null;
+          targetFile = payload.targetFile ?? null;
           address = payload.address ?? null;
           module = payload.module ?? null;
           tagNote = payload.tagNote ?? null;
@@ -352,8 +373,8 @@ async function streamMessageInner(message) {
           div._applied = applied;
           textDiv.innerHTML =
             renderAssistantText(full, applied) || (started ? '' : renderAssistantText(t('stream.noResponse', '(no response)')));
-          renderFeedback(div, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote });
-          streamSteps.push({ div, textDiv, text: full, applied, target, target2, address, module, error, cancelled, tagNote });
+          renderFeedback(div, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote, targetFile });
+          streamSteps.push({ div, textDiv, text: full, applied, target, target2, address, module, error, cancelled, tagNote, targetFile });
           const next = addMessage('assistant', '');
           div = next.div;
           textDiv = next.textDiv;
@@ -362,6 +383,7 @@ async function streamMessageInner(message) {
           applied = null;
           target = null;
           target2 = null;
+          targetFile = null;
           address = null;
           module = null;
           tagNote = null;
@@ -446,7 +468,7 @@ async function streamMessageInner(message) {
     streamSteps.length > 0 && (applied === null || applied === 'none')
     && !cancelled && !error && !tagNote;
   if (!summaryContinuation) {
-    renderFeedback(div, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote });
+    renderFeedback(div, { applied, target, target2, address, module, cancelled, error, tagNote, appliedNote, targetFile });
   }
   if (stopReason) {
     const appliedCount = streamSteps.filter((s) => s.applied && s.applied !== 'none').length + (applied && applied !== 'none' ? 1 : 0);

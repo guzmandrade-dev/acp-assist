@@ -522,8 +522,8 @@ describe('multi-action runs over the message stream', () => {
     expect(harness.doc.paragraphs[2].text).toBe('second body');
     expect(harness.agent.prompts).toHaveLength(3);
     // The continuation prompt carries the refreshed context and the
-    // completed edits so the agent does not repeat them.
-    expect(harness.agent.prompts[1]).toContain('Edits already applied');
+    // completed steps so the agent does not repeat them.
+    expect(harness.agent.prompts[1]).toContain('Steps already done');
     expect(harness.agent.prompts[1]).toContain('[ACTION: rewrite-at p1]');
     const applied = frames.filter((f) => typeof f.applied === 'string');
     expect(applied.map((f) => f.applied)).toEqual(['rewrite-at', 'rewrite-at']);
@@ -661,9 +661,10 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.some((f) => f.applied === 'rewrite-at')).toBe(true);
     expect(harness.doc.paragraphs[1].text).toBe('rewritten');
     expect(await harness.lyx.client.getFilename()).toBe(harness.doc.file);
-    // The agent was told in-band why the editor moved and to use file tools.
+    // The agent was told in-band why the editor moved and to use file tools
+    // (or the edit-file switch action) instead of opening files itself.
     expect(harness.agent.prompts[1] ?? '').toContain('switched the editor back');
-    expect(harness.agent.prompts[1] ?? '').toContain('do NOT open them');
+    expect(harness.agent.prompts[1] ?? '').toContain('do NOT open files in the LyX editor');
     expect(frames.at(-1)).toEqual({ done: true });
   });
 

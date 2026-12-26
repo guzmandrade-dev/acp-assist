@@ -63,7 +63,7 @@ export interface GroupResolver {
   findMember(
     group: DocumentGroup,
     qualifier: string,
-  ): { member: GroupMember; error?: never } | { member?: never; error: string };
+  ): { ok: true; member: GroupMember } | { ok: false; error: string };
 }
 
 /** Forward-slash normalization (LyX reports paths with forward slashes). */
@@ -224,9 +224,9 @@ export function createGroupResolver(): GroupResolver {
   function findMember(
     group: DocumentGroup,
     qualifier: string,
-  ): { member: GroupMember; error?: never } | { member?: never; error: string } {
+  ): { ok: true; member: GroupMember } | { ok: false; error: string } {
     const q = slash(qualifier.trim().replace(/^["']+|["']+$/g, ''));
-    if (!q) return { error: 'empty file name in the action tag' };
+    if (!q) return { ok: false, error: 'empty file name in the action tag' };
     const matches = group.members.filter((m) => {
       if (path.isAbsolute(q) || /^[A-Za-z]:\//.test(q)) {
         return m.path === normalizeLyxPath(q);
@@ -239,6 +239,7 @@ export function createGroupResolver(): GroupResolver {
     });
     if (matches.length === 0) {
       return {
+        ok: false,
         error:
           `"${qualifier.trim()}" is not a member of this multi-file document ` +
           `(members: ${group.members.map((m) => m.name).join(', ')}).`,
@@ -246,12 +247,13 @@ export function createGroupResolver(): GroupResolver {
     }
     if (matches.length > 1) {
       return {
+        ok: false,
         error:
           `"${qualifier.trim()}" matches several member files ` +
           `(${matches.map((m) => m.name).join(', ')}); use the path relative to the master.`,
       };
     }
-    return { member: matches[0]! };
+    return { ok: true, member: matches[0]! };
   }
 
   return { resolve, findMember };

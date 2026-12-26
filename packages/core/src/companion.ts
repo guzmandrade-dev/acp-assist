@@ -127,6 +127,12 @@ export interface AppliedResult {
   target?: number | null;
   /** LyX merge/move second target. */
   target2?: number | null;
+  /**
+   * The file the edit landed in (LyX cross-file runs: the run document at
+   * apply time). The panel uses it to route Undo to the right file and to
+   * note edits that landed outside the active document.
+   */
+  targetFile?: string;
   /** Optional extra user-facing note sent with the {"applied"} frame
    * (e.g. "edit is on disk; reload the document in the editor to see it"). */
   note?: string;
@@ -234,8 +240,9 @@ export interface CompanionBackend<
   // --- selection / undo / info -------------------------------------------------
   /** GET selection body. */
   selection(session: CompanionSession<TState>): Promise<unknown>;
-  /** POST undo body. */
-  undo(session: CompanionSession<TState>): Promise<unknown>;
+  /** POST undo body. `opts.path` routes the undo to a specific file
+   *  (LyX cross-file runs: the bubble's edit landed in another file). */
+  undo(session: CompanionSession<TState>, opts?: { path?: string }): Promise<unknown>;
   /** GET session body (`outline` only for first-connect / ?outline=1). */
   sessionInfo(session: CompanionSession<TState>, opts: { outline?: boolean }): Promise<unknown>;
 
@@ -1230,7 +1237,8 @@ export function createCompanionServer<TState>(
     '/api/session/:id/undo',
     wrap(async (req, res) => {
       const session = getSession(req.params['id']);
-      res.json(await backend.undo(session));
+      const path = (req.body?.path as string | undefined)?.trim();
+      res.json(await backend.undo(session, path ? { path } : undefined));
     }),
   );
 

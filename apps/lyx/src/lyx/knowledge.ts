@@ -153,10 +153,13 @@ ADDRESSING
   anchors, not by counting \\begin_layout occurrences.
 - To suggest an edit, quote the [pN] id and show the replacement in a
   \`\`\`lyx fenced block.
-- The [pN] ids address the ACTIVE document only (the "File:" line of the
-  document context). In a multi-file document (a master with included
-  chapters), READ the other files with your file tools instead of opening
-  them in the editor: each request is pinned to the document it started
-  on, and if the editor's active document moves mid-request anyway, the
-  app switches the editor back before applying your edit — so your [pN]
-  must always address the run's document, never another file.`;
+- The [pN] ids address the CURRENT working file only (the "File:" line of
+  the document context). In a multi-file document (a master with included
+  chapters — the context lists the member files), READ the other files
+  with your file tools, and when the user's request needs EDITS in another
+  member file, first SWITCH to it with [ACTION: edit-file @ name]: the app
+  opens that file in LyX and your next reply receives its fresh full
+  outline, so its [pN] ids are exact. Never guess another file's paragraph
+  numbers, and never open files in the LyX editor yourself: if the
+  editor's active document moves mid-request unexpectedly, the app switches
+  it back before applying your edit.`;

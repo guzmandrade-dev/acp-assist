@@ -558,6 +558,28 @@ describe('agent action parsing', () => {
     expect(move.target2).toBe(1);
     expect(move.body).toBeNull();
 
+    // Cross-file switch inside a multi-file document (edit-file @ name).
+    const editFile = parseAction('Opening the chapter to fix the theorem.\n[ACTION: edit-file @ chapter1.lyx]');
+    expect(editFile.action).toBe('edit-file');
+    expect(editFile.targetFile).toBe('chapter1.lyx');
+    expect(editFile.target).toBeNull();
+    expect(editFile.body).toBeNull();
+    expect(editFile.tagNote).toBeNull();
+
+    // Quoted file names (spaces) and subdirectory members.
+    const quoted = parseAction('[ACTION: edit-file @ "my chapter.lyx"]');
+    expect(quoted.action).toBe('edit-file');
+    expect(quoted.targetFile).toBe('my chapter.lyx');
+    const sub = parseAction('[ACTION: edit-file @ sub/chapter2.lyx]');
+    expect(sub.targetFile).toBe('sub/chapter2.lyx');
+
+    // The @ qualifier on a normal edit action parses (the server rejects it
+    // with guidance — only edit-file may carry a file).
+    const qualified = parseAction('```lyx\n\\begin_layout Standard\nX\n\\end_layout\n```\n[ACTION: rewrite-at p2 @ chapter1.lyx]');
+    expect(qualified.action).toBe('rewrite-at');
+    expect(qualified.target).toBe(2);
+    expect(qualified.targetFile).toBe('chapter1.lyx');
+
     const moveTop = parseAction('[ACTION: MOVE p2 to p0]');
     expect(moveTop.action).toBe('move');
     expect(moveTop.target).toBe(2);

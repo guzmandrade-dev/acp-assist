@@ -16,7 +16,8 @@ export type AgentAction =
   | 'rewrite-at'
   | 'delete-at'
   | 'merge'
-  | 'move';
+  | 'move'
+  | 'edit-file';
 
 export interface ActionOutcome {
   action: AgentAction;
@@ -25,6 +26,12 @@ export interface ActionOutcome {
   target: number | null;
   /** Destination address [pM] for move (0 = top of the document). */
   target2: number | null;
+  /**
+   * File qualifier (@ name) — edit-file switches the run to another member
+   * of the multi-file group. Raw as emitted (quotes stripped); the server
+   * resolves and validates it against the group members.
+   */
+  targetFile: string | null;
   /** Raw tag text when a near-miss tag (typo, missing colon) was
    *  auto-corrected by the tolerant parser; null when the tag was
    *  canonical or no tag matched. */
@@ -33,14 +40,16 @@ export interface ActionOutcome {
 
 /**
  * Grammar: [ACTION: name pN (to )?pM] — the LyX vocabulary with two
- * paragraph targets (move). The layered resolution (last non-empty line,
- * then inside a fence, never bare prose) and the capture extraction live
- * in the core factory.
+ * paragraph targets (move) and an optional file qualifier (@ name,
+ * edit-file). The layered resolution (last non-empty line, then inside a
+ * fence, never bare prose) and the capture extraction live in the core
+ * factory.
  */
 const parseTag = createParseActionTag({
-  actions: 'continue|merge|move|delete-at|rewrite-at|insert-before|insert-after|insert-top|rewrite|insert|none',
+  actions: 'continue|merge|move|delete-at|rewrite-at|insert-before|insert-after|insert-top|rewrite|insert|edit-file|none',
   targetPattern: '(?:\\s+p(\\d+))?',
   target2Pattern: '(?:\\s+(?:to\\s+)?p(\\d+))?',
+  filePattern: '(?:\\s+@\\s*([^\\]]+?))?',
 });
 
 /**
@@ -53,16 +62,21 @@ export function parseAction(reply: string): ActionOutcome {
   const action = tag.action as AgentAction;
   const target = tag.target !== null ? Number.parseInt(tag.target, 10) : null;
   const target2 = tag.target2 !== null ? Number.parseInt(tag.target2, 10) : null;
+  const targetFile = tag.file !== null ? tag.file.trim().replace(/^["']+|["']+$/g, '') : null;
   // `continue` is accepted for forward-compatibility but is not a document
   // edit: the server's multi-action loop drives continuations itself.
-  const body = action === 'none' || action === 'continue' ? null : extractBodyLayouts(reply);
+  const body =
+    action === 'none' || action === 'continue' || action === 'edit-file'
+      ? null
+      : extractBodyLayouts(reply);
   const canonical =
-    `[ACTION: ${action}${target !== null ? ` p${target}` : ''}${target2 !== null ? ` p${target2}` : ''}]`;
+    `[ACTION: ${action}${target !== null ? ` p${target}` : ''}${target2 !== null ? ` p${target2}` : ''}` +
+    `${targetFile ? ` @ ${targetFile}` : ''}]`;
   // "move p3 to p5" is accepted grammar, not a typo: compare with the
   // optional "to" stripped so it is not reported as an auto-correction.
   const tagNote =
     tag.rawTag !== null && tag.rawTag.replace(/\s+to\s+/i, ' ') !== canonical ? tag.rawTag : null;
-  return { action, body, target, target2, tagNote };
+  return { action, body, target, target2, targetFile, tagNote };
 }
 
 /** Describe one applied step compactly for the next continuation prompt. */
@@ -70,5 +84,6 @@ export function describeAction(outcome: ActionOutcome): string {
   const parts: string[] = [outcome.action];
   if (outcome.target !== null) parts.push(`p${outcome.target}`);
   if (outcome.target2 !== null) parts.push(`p${outcome.target2}`);
+  if (outcome.targetFile) parts.push(`@ ${outcome.targetFile}`);
   return `[ACTION: ${parts.join(' ')}]`;
 }

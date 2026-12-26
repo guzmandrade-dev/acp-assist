@@ -210,6 +210,13 @@ export interface LyxState {
    */
   runDocKey: string | null;
   /**
+   * The document the current message run STARTED on (set by readStep(1),
+   * alongside runDocKey). Cross-file runs move runDocKey to other group
+   * members via [ACTION: edit-file]; when the run ends, afterRun switches
+   * the editor back to this origin document.
+   */
+  runOriginKey: string | null;
+  /**
    * One-shot note for the agent, appended to the next context block and
    * cleared: set when the app had to switch the editor back to the run's
    * document mid-run (another file of a multi-file document was opened in
@@ -396,8 +403,9 @@ function createLyxBackend(
       `Note: during this request the editor's active document moved to "${fromKey}" ` +
       `(another file of this multi-file document was opened in LyX — possibly by you). ` +
       `The app switched the editor back to the run's document "${runKey}". ` +
-      `To read other files, use your file tools (fs/read_text_file or shell) — do NOT open them ` +
-      `in the LyX editor: [pN] addresses only the run's document, and edits dispatched while ` +
+      `To read other files, use your file tools (fs/read_text_file or shell); to EDIT another ` +
+      `member file, use [ACTION: edit-file @ name] — do NOT open files in the LyX editor ` +
+      `yourself: [pN] addresses only the current working file, and edits dispatched while ` +
       `another buffer is active would target the wrong file.`;
   }
 
@@ -708,26 +716,105 @@ function createLyxBackend(
       }
       if (ctx.body.length <= OUTLINE_ONLY_BODY_LIMIT) {
         // Small document: attach the full body for maximum fidelity.
-        return contextText + `Full body (.lyx markup):\n${ctx.body}\n`;
+        contextText += `Full body (.lyx markup):\n${ctx.body}\n`;
+      } else {
+        // Large document: outline only. The agent reads/searches the saved
+        // file itself with its own tools (like a coding agent in a repo).
+        contextText +=
+          `The document is LARGE (${ctx.body.length} chars), so only the outline above is\n` +
+          `attached. To see the exact text of any paragraph, read or search the saved\n` +
+          `file "${session.state.documentPath}" with your file tools — it is the exact live\n` +
+          `document, and it was saved moments ago. The [pN] ids correspond to the TOP-LEVEL\n` +
+          `\\begin_layout blocks of the body in document order — layouts nested inside insets\n` +
+          `do NOT count. Do not count \\begin_layout occurrences yourself: use the L<line>\n` +
+          `anchor of each outline entry to map a file line to its [pN].\n`;
       }
-      // Large document: outline only. The agent reads/searches the saved
-      // file itself with its own tools (like a coding agent in a repo).
-      return (
-        contextText +
-        `The document is LARGE (${ctx.body.length} chars), so only the outline above is\n` +
-        `attached. To see the exact text of any paragraph, read or search the saved\n` +
-        `file "${session.state.documentPath}" with your file tools — it is the exact live\n` +
-        `document, and it was saved moments ago. The [pN] ids correspond to the TOP-LEVEL\n` +
-        `\\begin_layout blocks of the body in document order — layouts nested inside insets\n` +
-        `do NOT count. Do not count \\begin_layout occurrences yourself: use the L<line>\n` +
-        `anchor of each outline entry to map a file line to its [pN].\n`
-      );
+      contextText += await buildGroupContextSection(session);
+      return contextText;
     } catch (e) {
       return (
         `Document context\n================\nFile: ${session.state.documentPath ?? UNSAVED_KEY}\n` +
         `No .lyx file context available (document unsaved?): ${(e as Error).message}\n`
       );
     }
+  }
+
+  /** Layouts treated as headings in the group context section. */
+  const HEADING_LAYOUT_RE =
+    /^(part|chapter|section|subsection|subsubsection|paragraph|subparagraph|title|author|date|abstract)$/i;
+  const GROUP_MEMBER_LIMIT = 12;
+  const GROUP_HEADINGS_PER_MEMBER = 10;
+  /** Member outline cache (path -> mtime-keyed summary), bounded. */
+  const memberOutlineCache = new Map<
+    string,
+    { mtimeMs: number; count: number; headings: string[] }
+  >();
+
+  /**
+   * The multi-file group section of the context block: member files with
+   * their paragraph counts and heading anchors, so the agent can pick a
+   * target file for [ACTION: edit-file @ name]. Full member outlines are
+   * deliberately NOT attached (a thesis-sized group is ~60KB of outline);
+   * the agent receives the target's fresh full outline after the switch.
+   */
+  async function buildGroupContextSection(session: CompanionSession<LyxState>): Promise<string> {
+    const g = session.state.group;
+    if (!g || g.members.length <= 1) return '';
+    const active = session.state.documentPath;
+    const lines = [
+      'Multi-file document',
+      '===================',
+      `This file belongs to a multi-file document grouped under the master "${path.basename(g.master)}".`,
+      'Member files (they share one conversation in the chat panel):',
+    ];
+    for (const m of g.members.slice(0, GROUP_MEMBER_LIMIT)) {
+      if (m.path === active) {
+        lines.push(
+          `- ${m.name}${m.isMaster ? ' (master)' : ''} — ACTIVE file (its full outline is above)`,
+        );
+        continue;
+      }
+      let detail = '';
+      try {
+        const mtimeMs = (await fs.stat(m.path)).mtimeMs;
+        let entry = memberOutlineCache.get(m.path);
+        if (!entry || entry.mtimeMs !== mtimeMs) {
+          const raw = await fs.readFile(m.path, 'utf8');
+          const ctx = buildDocumentContext(raw);
+          entry = {
+            mtimeMs,
+            count: ctx.outline.length,
+            headings: ctx.outline
+              .filter((e) => HEADING_LAYOUT_RE.test(e.layout))
+              .map((e) => `[${e.id}] ${e.layout}${e.preview ? ` "${e.preview.slice(0, 60)}"` : ''}`),
+          };
+          if (memberOutlineCache.size > 50) memberOutlineCache.clear();
+          memberOutlineCache.set(m.path, entry);
+        }
+        detail = ` — ${entry.count} paragraphs`;
+        const shown = entry.headings.slice(0, GROUP_HEADINGS_PER_MEMBER);
+        if (shown.length > 0) {
+          detail += `; headings: ${shown.join(' | ')}`;
+          if (entry.headings.length > shown.length) {
+            detail += ` | … (${entry.headings.length - shown.length} more)`;
+          }
+        }
+      } catch {
+        detail = ' — could not be read';
+      }
+      lines.push(`- ${m.name}${m.isMaster ? ' (master)' : ''}${detail}`);
+    }
+    if (g.members.length > GROUP_MEMBER_LIMIT) {
+      lines.push(`- … (${g.members.length - GROUP_MEMBER_LIMIT} more members)`);
+    }
+    lines.push(
+      'To edit another member file, end your reply with [ACTION: edit-file @ name]',
+      '(no fenced block; name exactly as listed above): the app opens that file',
+      'in LyX and your next reply receives its fresh full outline. [pN] ids',
+      'always address the CURRENT working file. The editor returns to this',
+      'file when the request finishes.',
+    );
+    return '\n' + lines.join('\n') + '\n\n';
   }
 
   async function readSelectionFor(session: CompanionSession<LyxState>) {
@@ -1553,284 +1640,69 @@ function createLyxBackend(
     return { target2: to, error: null };
   }
 
-  return {
-    acp: { appName: 'lyx-acp-assist', writerName: 'LyX' },
-    mapStatus: (err) => (err instanceof LyxPipeError ? 503 : 500),
-    promptTimeoutMs: TIMINGS.promptTimeoutMs,
-    replayOptions: LYX_REPLAY_OPTIONS,
-
-    async createSessionState({ knownDocuments }) {
-      // Tests may inject a fake LyX pipe client so the whole multi-action
-      // loop can be exercised without live processes. The write-only
-      // fallback's filename resolution sees the session's known-documents
-      // set grow over its lifetime (same set instance).
-      const lyx = options.lyxFactory
-        ? options.lyxFactory()
-        : new LyxServerClient({
-            fallbacks: createWriteOnlyFallbacks(options.clipboard, () => knownDocuments),
-          });
-      await lyx.start();
-      if (lyx.mode === 'write-only') {
-        console.warn(
-          'LyXServer pipe is deaf (LyX resets every .out connection; see ' +
-            'AGENTS.md "Live-test debugging trail"). Running in write-only ' +
-            'fallback mode: commands work, replies are substituted from ' +
-            'the window title, session file, and clipboard.',
-        );
-      }
+  /**
+   * [ACTION: edit-file @ name]: switch the run to another member of the
+   * multi-file group. The app opens the target in LyX (file-open), the run
+   * pin MOVES to it (runDocKey), and the next readStep hands the agent the
+   * target's fresh full outline — [pN] ids always address the current
+   * working file, so the verified choreographies apply unchanged. Targets
+   * are validated against the group members only, never arbitrary paths.
+   */
+  async function applyEditFileSwitch(
+    session: CompanionSession<LyxState>,
+    outcome: ActionOutcome,
+  ): Promise<AppliedResult> {
+    const fail = (error: string): AppliedResult => ({ ok: false, error, description: '' });
+    const qualifier = outcome.targetFile;
+    if (!qualifier) {
+      return fail('Agent chose [ACTION: edit-file] without a file name (@ name).');
+    }
+    const group = session.state.group;
+    if (!group) {
+      return fail(
+        'This document is not part of a multi-file group; edit-file only works ' +
+          'inside one (a master with included chapters).',
+      );
+    }
+    const found = groups.findMember(group, qualifier);
+    if (!found.ok) return fail(found.error);
+    const target = found.member.path;
+    const runKey = session.state.runDocKey;
+    if (target === runKey || target === session.state.documentPath) {
       return {
-        lyx,
-        clipboard: new LyxClipboard(options.clipboard),
-        documentPath: null,
-        conversationKey: UNSAVED_KEY,
-        group: null,
-        docSnapshot: null,
-        fileUndoStack: [],
-        saveConsent: new Set(),
-        saveAsCandidate: null,
-        restoreClipboard: async () => {},
-        runDocKey: null,
-        agentNote: null,
+        ok: true,
+        description: `${describeAction(outcome)} (already the active file)`,
+        targetFile: target,
       };
-    },
+    }
+    // Switching makes the target the run document, and the next readStep
+    // SAVES it — a non-VCS target needs the group consent first.
+    if (!(await isVersionControlled(target)) && !session.state.saveConsent.has(group.key)) {
+      return fail(
+        `"${found.member.name}" is not under version control and save consent is not ` +
+          'registered for this document group yet. Approve saving (the panel\'s ' +
+          'start-working modal or the "authorize saving" badge) and re-send the message.',
+      );
+    }
+    appLog.event('lyx', `edit-file: switching the run from ${runKey} to ${target}`);
+    if (!(await switchEditorTo(session, target))) {
+      return fail(
+        `Could not open "${found.member.name}" in LyX (file-open did not activate the ` +
+          'buffer). Nothing was changed.',
+      );
+    }
+    // The run MOVES to the target file: the pin follows, so every later
+    // [pN] addresses the target's own outline.
+    session.state.runDocKey = target;
+    return { ok: true, description: describeAction(outcome), targetFile: target };
+  }
 
-    teardownSession(state) {
-      state.lyx.stop();
-    },
-
-    conversationKey(session) {
-      return currentConversationKey(session);
-    },
-
-    // The stream announces the run's document as its first frame so the
-    // panel can follow an active-buffer switch (outline navigation to an
-    // included chapter) even if it missed the editor-side refresh. The
-    // frame carries BOTH the active file (label) and the conversation key
-    // (group key for multi-file documents — the chat follows the group,
-    // not the file).
-    announceDocument: true,
-
-    announceFrame(session) {
-      return {
-        document: session.state.documentPath ?? UNSAVED_KEY,
-        conversationKey: currentConversationKey(session),
-      };
-    },
-
-    /**
-     * Seed the document selector with the group members of every known
-     * document: history files are keyed under the group master, so the
-     * chapters would otherwise be missing from the selector after a
-     * restart until each is activated once.
-     */
-    async expandKnownDocuments(_session, keys) {
-      const expanded = new Set<string>(keys);
-      for (const key of keys) {
-        const group = await groups.resolve(key).catch(() => null);
-        if (group) for (const m of group.members) expanded.add(m.path);
-      }
-      return [...expanded];
-    },
-
-    async statusSummary() {
-      const probe = new LyxServerClient();
-      return { lyxPipeAvailable: probe.isAvailable() };
-    },
-
-    async documents(session) {
-      const active = await refreshActiveDocument(session);
-      return {
-        active,
-        versionControlled: active ? await isVersionControlled(active) : null,
-        documents: [...session.knownDocuments],
-        conversationKey: currentConversationKey(session),
-        group: groupInfo(session),
-      };
-    },
-
-    /**
-     * Switch LyX's active tab/window to the given document (it must be
-     * already open). The pipe has no "list buffers" LFUN, so switching is
-     * done via file-open, which activates an already-open buffer.
-     */
-    async switchDocument(session, target) {
-      await session.state.lyx.request('file-open', target);
-      // Wait until LyX actually switched (bounded poll instead of a fixed
-      // sleep); on timeout we fall through and report whatever is active.
-      await pollUntil(async () => (await session.state.lyx.getFilename()) === target, {
-        timeoutMs: TIMINGS.documentSwitchPollMs,
-        intervalMs: 50,
-      });
-      const active = await refreshActiveDocument(session);
-      return {
-        active,
-        versionControlled: active ? await isVersionControlled(active) : null,
-        documents: [...session.knownDocuments],
-        conversationKey: currentConversationKey(session),
-        group: groupInfo(session),
-      };
-    },
-
-    async selection(session) {
-      return await readSelectionFor(session);
-    },
-
-    async undo(session) {
-      session.state.preActionCursor = await session.state.lyx.getCursorPit().catch(() => null);
-      const docPath = await refreshActiveDocument(session);
-      // File-first edits may not be revertable via LyX's undo LFUN (the
-      // buffer-reload can clear the undo stack): restore the pre-edit file
-      // snapshot instead. Falls back to the LFUN for clipboard-path edits.
-      const stack = session.state.fileUndoStack ?? [];
-      while (stack.length > 0) {
-        const top = stack[stack.length - 1]!;
-        if (top.path !== docPath) {
-          stack.pop();
-          continue;
-        }
-        stack.pop();
-        await fs.writeFile(docPath, top.raw, 'utf8');
-        session.state.docSnapshot = null;
-        await reloadPreservingCursor(session); // false = banner up; file is restored, LyX picks it up
-        return { ok: true };
-      }
-      await session.state.lyx.undo();
-      return { ok: true };
-    },
-
-    async sessionInfo(session, opts) {
-      const docPath = await refreshActiveDocument(session);
-      let outline = '';
-      let layout = '';
-      try {
-        layout = await session.state.lyx.getLayout();
-        if (opts.outline) {
-          const ctx = await readDocumentContext(session);
-          outline = renderOutline(ctx.outline);
-        }
-      } catch {
-        /* document may be unsaved; outline unavailable */
-      }
-      return {
-        sessionId: session.id,
-        documentPath: docPath,
-        documents: [...session.knownDocuments],
-        versionControlled: docPath ? await isVersionControlled(docPath) : null,
-        layout,
-        outline,
-        lyxMode: session.state.lyx.mode,
-        conversationKey: currentConversationKey(session),
-        group: groupInfo(session),
-        conversation: session.conversations.get(currentConversationKey(session)) ?? [],
-      };
-    },
-
-    async readStep(session, step): Promise<ReadStepResult<LyxStepData>> {
-      await refreshActiveDocument(session);
-      const key = session.state.documentPath ?? UNSAVED_KEY;
-      if (step === 1) {
-        session.state.runDocKey = key;
-      } else {
-        await ensureRunDocument(session, key);
-      }
-      if (step === 1) {
-        // Save-consent gate: the save below overwrites the file on disk
-        // with the assistant's edits. In a VCS working tree the previous
-        // state is recoverable; outside one it is not, so the user must
-        // have accepted that condition first (modal in the panel UI; the
-        // client retries after POSTing /save-consent). Consent is per
-        // CONVERSATION key — for a multi-file document the group key, so
-        // approving the master covers every included chapter.
-        const docPath = session.state.documentPath;
-        const consentKey = currentConversationKey(session);
-        if (
-          docPath &&
-          !(await isVersionControlled(docPath)) &&
-          !session.state.saveConsent.has(consentKey)
-        ) {
-          return {
-            blocked: {
-              status: 409,
-              body: {
-                error: 'This document is not under version control. Accept that the assistant saves changes to the file before sending a message.',
-                code: 'save-consent-required',
-                documentPath: docPath,
-                conversationKey: consentKey,
-              },
-            },
-          };
-        }
-        // Read path per architecture: save the buffer first so the outline
-        // and body parsed from disk match the live document. Only for saved
-        // buffers — buffer-write on an untitled buffer opens a Save As
-        // dialog.
-        if (session.state.documentPath) await saveDocument(session);
-        // The clipboard is both write channel and verification
-        // channel — every choreography clobbers the user's clipboard. Save
-        // the pre-run TEXT flavor (non-text flavors cannot be preserved by
-        // the adapter) and restore it when the run ends (see afterRun).
-        const savedClipboardText = await session.state.clipboard.readText().catch(() => '');
-        session.state.restoreClipboard = async () => {
-          await session.state.clipboard.writeText(savedClipboardText).catch(() => {
-            /* restoration is best-effort; never break the stream */
-          });
-        };
-      } else {
-        if (session.state.documentPath) await saveDocument(session);
-      }
-      const contextText = await buildContextBlock(session);
-      const selection = await readSelectionFor(session);
-      return { data: { contextText, selection } };
-    },
-
-    // The outline context block is the big re-sendable part of the prompt;
-    // the core loop hashes it and omits it while the document is unchanged.
-    contextBlock(stepData) {
-      return (stepData as LyxStepData).contextText ?? null;
-    },
-
-    async buildAutoPrompt(session, stepData, message, attachments, historyPrefix, _maxActions, opts) {
-      const s = stepData as LyxStepData;
-      const contextText = opts?.contextOmitted
-        ? contextOmittedNote(session.state.documentPath ?? UNSAVED_KEY)
-        : s.contextText;
-      return buildAutoPrompt(contextText, s.selection, message, attachments, historyPrefix);
-    },
-
-    async buildContinuationPrompt(_session, stepData, originalMessage, completed, maxActions) {
-      const s = stepData as LyxStepData;
-      return buildContinuationPrompt(s.contextText, s.selection, originalMessage, completed, maxActions);
-    },
-
-    parseAction(_session, reply) {
-      return parseAction(reply);
-    },
-
-    /**
-     * The LyX-only markup step: validate the ```lyx markup and, when it has
-     * problems, prompt the agent once with a corrective retry. Returns
-     * the reply to record and re-parse (the retried one when it ran).
-     */
-    async retryReply(session, outcome, reply, send, step) {
-      if (!session.cancelRequested && outcome.action !== 'none' && outcome.action !== 'continue' && outcome.body) {
-        const problems = findMarkupProblems(outcome.body);
-        if (problems.length > 0) {
-          const retry = buildMarkupRetryPrompt(outcome.action, problems);
-          return await session.agent.prompt(session.id, [{ type: 'text', text: retry }], {
-            onChunk: (chunk) => send({ text: `\n${chunk}`, ...(step > 1 ? { step } : {}) }),
-            onThought: (chunk) => send({ thought: chunk, ...(step > 1 ? { step } : {}) }),
-            onToolCall: (tool) => send({ tool }),
-            // Same budget as the main prompt (this call originally had NO
-            // timeoutMs, so a stuck retry could hang the stream).
-            timeoutMs: TIMINGS.promptTimeoutMs,
-          });
-        }
-      }
-      return reply;
-    },
-
-    async applyAction(session, outcome, stepData, step): Promise<AppliedResult> {
-      session.state.preActionCursor = await session.state.lyx.getCursorPit().catch(() => null);
+  async function applyActionInner(
+    session: CompanionSession<LyxState>,
+    outcome: ActionOutcome,
+    stepData: unknown,
+    step: number,
+  ): Promise<AppliedResult> {      session.state.preActionCursor = await session.state.lyx.getCursorPit().catch(() => null);
       const selection = (stepData as LyxStepData).selection;
       const fail = (error: string): AppliedResult => ({ ok: false, error, description: '' });
 
@@ -2079,6 +1951,336 @@ function createLyxBackend(
         target,
         target2: outcome.target2,
       };
+  }
+
+  return {
+    acp: { appName: 'lyx-acp-assist', writerName: 'LyX' },
+    mapStatus: (err) => (err instanceof LyxPipeError ? 503 : 500),
+    promptTimeoutMs: TIMINGS.promptTimeoutMs,
+    replayOptions: LYX_REPLAY_OPTIONS,
+
+    async createSessionState({ knownDocuments }) {
+      // Tests may inject a fake LyX pipe client so the whole multi-action
+      // loop can be exercised without live processes. The write-only
+      // fallback's filename resolution sees the session's known-documents
+      // set grow over its lifetime (same set instance).
+      const lyx = options.lyxFactory
+        ? options.lyxFactory()
+        : new LyxServerClient({
+            fallbacks: createWriteOnlyFallbacks(options.clipboard, () => knownDocuments),
+          });
+      await lyx.start();
+      if (lyx.mode === 'write-only') {
+        console.warn(
+          'LyXServer pipe is deaf (LyX resets every .out connection; see ' +
+            'AGENTS.md "Live-test debugging trail"). Running in write-only ' +
+            'fallback mode: commands work, replies are substituted from ' +
+            'the window title, session file, and clipboard.',
+        );
+      }
+      return {
+        lyx,
+        clipboard: new LyxClipboard(options.clipboard),
+        documentPath: null,
+        conversationKey: UNSAVED_KEY,
+        group: null,
+        docSnapshot: null,
+        fileUndoStack: [],
+        saveConsent: new Set(),
+        saveAsCandidate: null,
+        restoreClipboard: async () => {},
+        runDocKey: null,
+        runOriginKey: null,
+        agentNote: null,
+      };
+    },
+
+    teardownSession(state) {
+      state.lyx.stop();
+    },
+
+    conversationKey(session) {
+      return currentConversationKey(session);
+    },
+
+    // The stream announces the run's document as its first frame so the
+    // panel can follow an active-buffer switch (outline navigation to an
+    // included chapter) even if it missed the editor-side refresh. The
+    // frame carries BOTH the active file (label) and the conversation key
+    // (group key for multi-file documents — the chat follows the group,
+    // not the file).
+    announceDocument: true,
+
+    announceFrame(session) {
+      return {
+        document: session.state.documentPath ?? UNSAVED_KEY,
+        conversationKey: currentConversationKey(session),
+      };
+    },
+
+    /**
+     * Seed the document selector with the group members of every known
+     * document: history files are keyed under the group master, so the
+     * chapters would otherwise be missing from the selector after a
+     * restart until each is activated once.
+     */
+    async expandKnownDocuments(_session, keys) {
+      const expanded = new Set<string>(keys);
+      for (const key of keys) {
+        const group = await groups.resolve(key).catch(() => null);
+        if (group) for (const m of group.members) expanded.add(m.path);
+      }
+      return [...expanded];
+    },
+
+    async statusSummary() {
+      const probe = new LyxServerClient();
+      return { lyxPipeAvailable: probe.isAvailable() };
+    },
+
+    async documents(session) {
+      const active = await refreshActiveDocument(session);
+      return {
+        active,
+        versionControlled: active ? await isVersionControlled(active) : null,
+        documents: [...session.knownDocuments],
+        conversationKey: currentConversationKey(session),
+        group: groupInfo(session),
+      };
+    },
+
+    /**
+     * Switch LyX's active tab/window to the given document (it must be
+     * already open). The pipe has no "list buffers" LFUN, so switching is
+     * done via file-open, which activates an already-open buffer.
+     */
+    async switchDocument(session, target) {
+      await session.state.lyx.request('file-open', target);
+      // Wait until LyX actually switched (bounded poll instead of a fixed
+      // sleep); on timeout we fall through and report whatever is active.
+      await pollUntil(async () => (await session.state.lyx.getFilename()) === target, {
+        timeoutMs: TIMINGS.documentSwitchPollMs,
+        intervalMs: 50,
+      });
+      const active = await refreshActiveDocument(session);
+      return {
+        active,
+        versionControlled: active ? await isVersionControlled(active) : null,
+        documents: [...session.knownDocuments],
+        conversationKey: currentConversationKey(session),
+        group: groupInfo(session),
+      };
+    },
+
+    async selection(session) {
+      return await readSelectionFor(session);
+    },
+
+    async undo(session, opts) {
+      session.state.preActionCursor = await session.state.lyx.getCursorPit().catch(() => null);
+      const beforePath = await refreshActiveDocument(session);
+      let docPath = beforePath;
+      let returnTo: string | null = null;
+      // Cross-file runs: the bubble's edit may have landed in another file
+      // (the run has already switched back). Route the undo there, then
+      // return the editor to the previously active file.
+      const requested = opts?.path?.trim();
+      if (requested && requested !== beforePath) {
+        if (!session.knownDocuments.has(requested)) {
+          throw new Error(`Refusing to undo in an unknown document: ${requested}`);
+        }
+        returnTo = beforePath;
+        if (!(await switchEditorTo(session, requested))) {
+          throw new Error(`Could not open ${requested} in LyX to undo the edit there.`);
+        }
+        docPath = requested;
+      }
+      try {
+        // File-first edits may not be revertable via LyX's undo LFUN (the
+        // buffer-reload can clear the undo stack): restore the pre-edit file
+        // snapshot instead. Falls back to the LFUN for clipboard-path edits.
+        // Cross-file runs interleave snapshots of several files: take the
+        // topmost snapshot of THIS file and never discard the others.
+        const stack = session.state.fileUndoStack ?? [];
+        let idx = -1;
+        if (docPath) {
+          for (let i = stack.length - 1; i >= 0; i--) {
+            if (stack[i]!.path === docPath) {
+              idx = i;
+              break;
+            }
+          }
+        }
+        if (idx >= 0 && docPath) {
+          const [top] = stack.splice(idx, 1);
+          await fs.writeFile(docPath, top!.raw, 'utf8');
+          session.state.docSnapshot = null;
+          await reloadPreservingCursor(session); // false = banner up; file is restored, LyX picks it up
+          return { ok: true };
+        }
+        await session.state.lyx.undo();
+        return { ok: true };
+      } finally {
+        if (returnTo) {
+          await switchEditorTo(session, returnTo).catch(() => {});
+        }
+      }
+    },
+
+    async sessionInfo(session, opts) {
+      const docPath = await refreshActiveDocument(session);
+      let outline = '';
+      let layout = '';
+      try {
+        layout = await session.state.lyx.getLayout();
+        if (opts.outline) {
+          const ctx = await readDocumentContext(session);
+          outline = renderOutline(ctx.outline);
+        }
+      } catch {
+        /* document may be unsaved; outline unavailable */
+      }
+      return {
+        sessionId: session.id,
+        documentPath: docPath,
+        documents: [...session.knownDocuments],
+        versionControlled: docPath ? await isVersionControlled(docPath) : null,
+        layout,
+        outline,
+        lyxMode: session.state.lyx.mode,
+        conversationKey: currentConversationKey(session),
+        group: groupInfo(session),
+        conversation: session.conversations.get(currentConversationKey(session)) ?? [],
+      };
+    },
+
+    async readStep(session, step): Promise<ReadStepResult<LyxStepData>> {
+      await refreshActiveDocument(session);
+      const key = session.state.documentPath ?? UNSAVED_KEY;
+      if (step === 1) {
+        session.state.runDocKey = key;
+        session.state.runOriginKey = key;
+      } else {
+        await ensureRunDocument(session, key);
+      }
+      if (step === 1) {
+        // Save-consent gate: the save below overwrites the file on disk
+        // with the assistant's edits. In a VCS working tree the previous
+        // state is recoverable; outside one it is not, so the user must
+        // have accepted that condition first (modal in the panel UI; the
+        // client retries after POSTing /save-consent). Consent is per
+        // CONVERSATION key — for a multi-file document the group key, so
+        // approving the master covers every included chapter.
+        const docPath = session.state.documentPath;
+        const consentKey = currentConversationKey(session);
+        if (
+          docPath &&
+          !(await isVersionControlled(docPath)) &&
+          !session.state.saveConsent.has(consentKey)
+        ) {
+          return {
+            blocked: {
+              status: 409,
+              body: {
+                error: 'This document is not under version control. Accept that the assistant saves changes to the file before sending a message.',
+                code: 'save-consent-required',
+                documentPath: docPath,
+                conversationKey: consentKey,
+              },
+            },
+          };
+        }
+        // Read path per architecture: save the buffer first so the outline
+        // and body parsed from disk match the live document. Only for saved
+        // buffers — buffer-write on an untitled buffer opens a Save As
+        // dialog.
+        if (session.state.documentPath) await saveDocument(session);
+        // The clipboard is both write channel and verification
+        // channel — every choreography clobbers the user's clipboard. Save
+        // the pre-run TEXT flavor (non-text flavors cannot be preserved by
+        // the adapter) and restore it when the run ends (see afterRun).
+        const savedClipboardText = await session.state.clipboard.readText().catch(() => '');
+        session.state.restoreClipboard = async () => {
+          await session.state.clipboard.writeText(savedClipboardText).catch(() => {
+            /* restoration is best-effort; never break the stream */
+          });
+        };
+      } else {
+        if (session.state.documentPath) await saveDocument(session);
+      }
+      const contextText = await buildContextBlock(session);
+      const selection = await readSelectionFor(session);
+      return { data: { contextText, selection } };
+    },
+
+    // The outline context block is the big re-sendable part of the prompt;
+    // the core loop hashes it and omits it while the document is unchanged.
+    contextBlock(stepData) {
+      return (stepData as LyxStepData).contextText ?? null;
+    },
+
+    async buildAutoPrompt(session, stepData, message, attachments, historyPrefix, _maxActions, opts) {
+      const s = stepData as LyxStepData;
+      const contextText = opts?.contextOmitted
+        ? contextOmittedNote(session.state.documentPath ?? UNSAVED_KEY)
+        : s.contextText;
+      return buildAutoPrompt(contextText, s.selection, message, attachments, historyPrefix);
+    },
+
+    async buildContinuationPrompt(_session, stepData, originalMessage, completed, maxActions) {
+      const s = stepData as LyxStepData;
+      return buildContinuationPrompt(s.contextText, s.selection, originalMessage, completed, maxActions);
+    },
+
+    parseAction(_session, reply) {
+      return parseAction(reply);
+    },
+
+    /**
+     * The LyX-only markup step: validate the ```lyx markup and, when it has
+     * problems, prompt the agent once with a corrective retry. Returns
+     * the reply to record and re-parse (the retried one when it ran).
+     */
+    async retryReply(session, outcome, reply, send, step) {
+      if (!session.cancelRequested && outcome.action !== 'none' && outcome.action !== 'continue' && outcome.body) {
+        const problems = findMarkupProblems(outcome.body);
+        if (problems.length > 0) {
+          const retry = buildMarkupRetryPrompt(outcome.action, problems);
+          return await session.agent.prompt(session.id, [{ type: 'text', text: retry }], {
+            onChunk: (chunk) => send({ text: `\n${chunk}`, ...(step > 1 ? { step } : {}) }),
+            onThought: (chunk) => send({ thought: chunk, ...(step > 1 ? { step } : {}) }),
+            onToolCall: (tool) => send({ tool }),
+            // Same budget as the main prompt (this call originally had NO
+            // timeoutMs, so a stuck retry could hang the stream).
+            timeoutMs: TIMINGS.promptTimeoutMs,
+          });
+        }
+      }
+      return reply;
+    },
+
+    async applyAction(session, outcome, stepData, step): Promise<AppliedResult> {
+      // Cross-file switch action (multi-file document groups).
+      if (outcome.action === 'edit-file') {
+        return await applyEditFileSwitch(session, outcome);
+      }
+      if (outcome.targetFile) {
+        return {
+          ok: false,
+          error:
+            'The @ file qualifier is only valid on [ACTION: edit-file @ name]. ' +
+            'Switch to the file first, then emit the edit against its own outline.',
+          description: '',
+        };
+      }
+      const result = await applyActionInner(session, outcome, stepData, step);
+      // Stamp the file the edit landed in (the run document at apply time)
+      // so the panel can route Undo to the right file after cross-file runs.
+      if (result.ok) {
+        const runKey = session.state.runDocKey;
+        if (runKey && runKey !== UNSAVED_KEY) result.targetFile = runKey;
+      }
+      return result;
     },
 
     frame(_session, ctx) {
@@ -2099,6 +2301,7 @@ function createLyxBackend(
             ...(outcome.target2 !== null && outcome.target2 !== undefined
               ? { target2: outcome.target2 }
               : {}),
+            ...(ctx.applied?.targetFile ? { targetFile: ctx.applied.targetFile } : {}),
             ...(ctx.applied?.note ? { note: ctx.applied.note } : {}),
             ...stepField,
           };
@@ -2109,18 +2312,44 @@ function createLyxBackend(
             action: ctx.outcome.action,
             target: ctx.applied?.target ?? ctx.outcome.target ?? null,
             target2: ctx.applied?.target2 ?? ctx.outcome.target2 ?? null,
+            ...(ctx.applied?.targetFile ? { targetFile: ctx.applied.targetFile } : {}),
           };
       }
     },
 
-    metaExtras(_session, outcome) {
-      return { target2: outcome.target2 };
+    metaExtras(session, outcome) {
+      // targetFile: the file the edit landed in (the run document at apply
+      // time) — routes Undo and labels cross-file edits in history replay.
+      const runKey = session.state.runDocKey;
+      return {
+        target2: outcome.target2,
+        ...(runKey && runKey !== UNSAVED_KEY ? { targetFile: runKey } : {}),
+      };
     },
 
     async afterRun(session) {
       // Best-effort restore of the user's pre-run clipboard
       // text; a no-op until readStep(1) saved something.
       await session.state.restoreClipboard();
+      // Cross-file runs (edit-file switches) return the editor to the
+      // document the run STARTED on — the user asked from there.
+      const origin = session.state.runOriginKey;
+      const current = session.state.runDocKey;
+      if (
+        origin &&
+        current &&
+        origin !== current &&
+        origin !== UNSAVED_KEY &&
+        current !== UNSAVED_KEY
+      ) {
+        appLog.event(
+          'lyx',
+          `run ended on ${current}: switching the editor back to the run's origin ${origin}`,
+        );
+        if (await switchEditorTo(session, origin)) {
+          session.state.runDocKey = origin;
+        }
+      }
     },
   };
 }
