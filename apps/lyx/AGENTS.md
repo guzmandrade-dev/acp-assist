@@ -162,18 +162,31 @@ Problems surfaced and their fixes:
   fallback edits can leave the buffer stale (reload blocked) — the applied
   frame's note says so; the user must reload in LyX to see the edit.
   One unexplained LyX restart (EPIPE) occurred mid-session; cause unknown.
-- **Mid-run staleness guard (same session, user-approved)**: the user
-  edited/saved in LyX while the agent was thinking; the agent's [pN]
-  addresses came from the older outline, and paste verification checks
-  the CURRENT file — so a stale-address edit could land in the wrong
-  paragraph and still "verify". `readStep` now stamps the run document
-  (`state.contextFileStamp` = path + mtime, taken after the step's save,
-  when the context is built); the `applyAction` wrapper refuses to apply
-  anything when the file's mtime changed in between, returning "The
-  document changed on disk since this run read its context… re-send your
-  message for a fresh outline." Test: multi-action.test.ts "mid-run
-  staleness guard…" (agent override mutates the file mid-prompt; asserts
-  the error frame, no applied frame, user's edit intact on disk).
+- **Mid-run staleness guard (defensive insurance; kept per user decision
+  after correcting the record)**: this guard was originally motivated by
+  a MISREADING of the session — the user did not edit while the agent was
+  thinking. The actual sequence (user account, 2026-12-26): the agent
+  emitted invalid include markup → LyX rendered it as empty paragraphs
+  that vanished under the cursor, so "nothing" appeared after the run;
+  replying to the agent, restarting app and LyX, and asking again
+  produced the same invisible result; the user then reopened the file
+  and added the Include boxes manually, and the agent — still following
+  its earlier plan — deleted them with delete-at and re-emitted the
+  invalid markup. The fix that matches THAT sequence is the linter +
+  markup-retry above (`findMarkupProblems` flags the bad markup and
+  `retryReply` sends the agent a corrective prompt mid-run). The guard
+  itself is kept as insurance for the genuine mid-run case: if the user
+  DOES edit/save in LyX while the agent works from an older outline,
+  paste verification checks the CURRENT file, so a stale-address edit
+  could land in the wrong paragraph and still "verify". Mechanism:
+  `readStep` stamps the run document (`state.contextFileStamp` = path +
+  mtime, taken after the step's save, when the context is built); the
+  `applyAction` wrapper refuses to apply anything when the file's mtime
+  changed in between, returning "The document changed on disk since this
+  run read its context… re-send your message for a fresh outline."
+  Test: multi-action.test.ts "mid-run staleness guard…" (agent override
+  mutates the file mid-prompt; asserts the error frame, no applied
+  frame, user's edit intact on disk).
 
 ### Rejected / deferred alternatives
 
