@@ -969,6 +969,42 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   }, 30_000);
 
+  it('pipe mode: delete-at falls back to a verified file splice when copy-verify reads come back empty (Wayland contention, live 2026-12-26)', async () => {
+    const harness = await startHarness(
+      ['Deleting p2.\n[ACTION: delete-at p2]', 'Done.\n[ACTION: none]'],
+      { emptyCopyTimes: 99 },
+    );
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'delete p2' }),
+    });
+    const frames = await readSse(res);
+    // Cursor targeting could not be verified (empty copy reads), so the
+    // delete went through the verified file splice instead of hard-failing.
+    expect(frames.filter((f) => typeof f.applied === 'string').map((f) => f.applied)).toEqual(['delete-at']);
+    expect(frames.some((f) => typeof f.error === 'string')).toBe(false);
+    // The paragraph is gone from the FILE (the fake's post-reload save
+    // preserves disk content).
+    const after = await fs.readFile(harness.doc.file, 'utf8');
+    expect(after).not.toContain('first body');
+    expect(after).toContain('placeholder title');
+    expect(after).toContain('second body');
+    // Undo restores the pre-delete snapshot.
+    const undo = await fetch(`${harness.base}/api/session/${harness.sessionId}/undo`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: '{}',
+    });
+    expect(undo.status).toBe(200);
+    const restored = await fs.readFile(harness.doc.file, 'utf8');
+    expect(restored).toContain('first body');
+  }, 60_000);
+
   it('pipe mode: the file-write fallback reload restores the cursor instead of jumping to the top (live-reported 2026-12-08)', async () => {
     // buffer-reload drops the cursor at the document start and every LFUN
     // snaps the view to the cursor — the user saw the view jump to the top

@@ -147,6 +147,21 @@ Problems surfaced and their fixes:
   outline previews ("previewfalse" garbage), so paste/file-write
   verification compared nonsense (`want=previewfalse | ...` in errors.log).
   `INSET_PROP_LINE` now drops `preview false|true` inside insets.
+- **delete-at had no fallback for empty copy-verify reads** (the Wayland
+  clipboard signature): it hard-failed while rewrite-at fell back to the
+  file splice. New `applyViaFileWriteDelete`: splices the addressed block
+  out of the saved file (the [pN]→file-block mapping is deterministic, no
+  cursor involved), verifies from the re-read file (outline shrinks by one,
+  removed preview gone), pushes the undo snapshot, restores on failure.
+  Gated to the empty-read signature only — a genuine mis-landing still
+  hard-fails. Test: multi-action.test.ts "delete-at falls back to a
+  verified file splice…".
+- **Wayland clipboard empty reads are environmental, not a regression**:
+  no clipboard-path code changed in the multi-file commits; the user
+  confirmed QT_QPA_PLATFORM=xcb + xclip works. On Wayland, file-write
+  fallback edits can leave the buffer stale (reload blocked) — the applied
+  frame's note says so; the user must reload in LyX to see the edit.
+  One unexplained LyX restart (EPIPE) occurred mid-session; cause unknown.
 
 ### Rejected / deferred alternatives
 

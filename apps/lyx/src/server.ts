@@ -1399,6 +1399,91 @@ function createLyxBackend(
     }
   }
 
+  /**
+   * File-splice fallback for delete-at when cursor targeting could not be
+   * verified because the copy-verify reads came back EMPTY (clipboard
+   * contention — the Wayland signature). The [pN] address maps
+   * deterministically to the saved file's top-level block (the same mapping
+   * rewrite-at's file fallback uses), so the splice removes the addressed
+   * paragraph from the FILE — no cursor involved. Verified from the re-read
+   * file (the outline shrinks by exactly one and the removed block's preview
+   * is gone from that position); the pre-edit raw file is pushed to the undo
+   * stack; on any failure the original content is restored. A genuine
+   * mis-landing (non-empty wrong read) still hard-fails — this fallback is
+   * gated to the empty-read signature only.
+   */
+  async function applyViaFileWriteDelete(
+    session: CompanionSession<LyxState>,
+    target: number | null,
+  ): Promise<{ error: string | null; reloadBlocked: boolean }> {
+    const fail = (error: string) => ({ error, reloadBlocked: false });
+    const filePath = runDocPath(session) ?? session.state.documentPath;
+    if (!filePath) return fail('no saved document to rewrite');
+    if (!target || target < 1) {
+      return fail('Agent chose [ACTION: delete-at] without a valid paragraph number.');
+    }
+    const snap = await readDocumentSnapshot(session, filePath);
+    const outline = snap.ctx.outline;
+    if (target > outline.length) {
+      return fail(`target [p${target}] is out of range (document has ${outline.length} paragraphs)`);
+    }
+    const lines = snap.raw.split('\n');
+    const ranges = topLevelBlockRanges(lines);
+    const idx = target - 1;
+    if (idx >= ranges.length) {
+      return fail(`target [p${target}] is out of range (found ${ranges.length} spliceable paragraphs)`);
+    }
+    const range = ranges[idx]!;
+    const removedPreview = normalizeForCompare(outline[idx]?.preview ?? '');
+    const originalRaw = snap.raw;
+    const before = outline.length;
+    const next = [...lines];
+    next.splice(range.start, range.end - range.start + 1);
+    try {
+      await fs.writeFile(filePath, next.join('\n'), 'utf8');
+      session.state.docSnapshot = null;
+      // Same settle + active-buffer guard as the rewrite fallback.
+      await sleep(400);
+      const activeNow = (await session.state.lyx.getFilename().catch(() => '')) || UNSAVED_KEY;
+      if (activeNow !== filePath) {
+        appLog.event(
+          'lyx',
+          `delete fallback wrote ${filePath} while active is ${activeNow}: switching back before reload`,
+        );
+        await switchEditorTo(session, filePath);
+      }
+      const activeAfter = (await session.state.lyx.getFilename().catch(() => '')) || UNSAVED_KEY;
+      const reloadedOk = activeAfter === filePath ? await reloadPreservingCursor(session) : false;
+      // Verify from the re-read file, never from the reload reply.
+      const check = await readDocumentSnapshot(session, filePath);
+      const after = check.ctx.outline;
+      const gone =
+        after.length === before - 1 &&
+        (removedPreview === '' ||
+          normalizeForCompare(after[idx]?.preview ?? '') !== removedPreview);
+      if (!gone) {
+        throw new Error('the deleted paragraph is still present after the file rewrite');
+      }
+      const stack = (session.state.fileUndoStack ??= []);
+      stack.push({ path: filePath, raw: originalRaw });
+      if (stack.length > 50) stack.splice(0, stack.length - 50);
+      if (!reloadedOk) {
+        const m = await fs.stat(filePath).then((st) => st.mtimeMs).catch(() => 0);
+        session.state.pendingExternalWrite = { path: filePath, mtimeMs: m };
+      }
+      return { error: null, reloadBlocked: !reloadedOk };
+    } catch (e) {
+      // Restore the pre-splice file so buffer and disk stay consistent.
+      try {
+        await fs.writeFile(filePath, originalRaw, 'utf8');
+        session.state.docSnapshot = null;
+      } catch {
+        /* best effort */
+      }
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function verifyPasteInBuffer(
     session: CompanionSession<LyxState>,
     outcome: ActionOutcome,
@@ -1722,15 +1807,37 @@ function createLyxBackend(
         // text, then merge the leftover empty paragraph away.
         const gotoResult = await gotoParagraph(session, outcome.target, 'rewrite');
         if (gotoResult.error) {
-          // No blind-delete fallback: with the target unverified a direct
-          // file splice could remove the WRONG paragraph (live-found
-          // 2026-12-19: every delete-at p70 failed on clipboard contention
-          // while the agent had another chapter open in the editor).
+          // Clipboard contention (empty copy-verify reads — the Wayland
+          // signature): the cursor landing is unverified, but the [pN]
+          // address maps deterministically to the saved file's block, so a
+          // file splice can delete the addressed paragraph and verify the
+          // result from disk. A genuine mis-landing (non-empty wrong read)
+          // still hard-fails — no blind delete on an unverified target.
+          if (gotoResult.error.includes('came back empty on both attempts')) {
+            const fb = await applyViaFileWriteDelete(session, outcome.target);
+            if (!fb.error) {
+              return {
+                ok: true,
+                description:
+                  describeAction(outcome) +
+                  (fb.reloadBlocked
+                    ? ' (targeting clipboard was busy; deleted by direct file write — reload pending in LyX)'
+                    : ' (targeting clipboard was busy; deleted by direct file write + reload)'),
+                note: fb.reloadBlocked ? FILE_WRITE_RELOAD_PENDING_NOTE : undefined,
+                target: outcome.target,
+                target2: outcome.target2,
+              };
+            }
+            return fail(
+              gotoResult.error + ' The direct file-write delete fallback also failed: ' + fb.error,
+            );
+          }
           return fail(
             gotoResult.error +
-              ' The direct file-write fallback does not cover delete-at (a blind delete could remove the wrong ' +
-              'paragraph). On Wayland the usual cause is the clipboard: run LyX with QT_QPA_PLATFORM=xcb and set ' +
-              'clipboardTransport=x11, or ask the agent to rewrite the paragraph instead of deleting it.',
+              ' The direct file-write delete fallback only covers clipboard-contention targeting ' +
+              'failures (empty copy reads), not a genuine mis-landing. On Wayland the usual cause is ' +
+              'the clipboard: run LyX with QT_QPA_PLATFORM=xcb and set clipboardTransport=x11, or ask ' +
+              'the agent to rewrite the paragraph instead of deleting it.',
           );
         }
         const deleted = await session.state.lyx.deleteSelection();
