@@ -162,6 +162,18 @@ Problems surfaced and their fixes:
   fallback edits can leave the buffer stale (reload blocked) — the applied
   frame's note says so; the user must reload in LyX to see the edit.
   One unexplained LyX restart (EPIPE) occurred mid-session; cause unknown.
+- **Mid-run staleness guard (same session, user-approved)**: the user
+  edited/saved in LyX while the agent was thinking; the agent's [pN]
+  addresses came from the older outline, and paste verification checks
+  the CURRENT file — so a stale-address edit could land in the wrong
+  paragraph and still "verify". `readStep` now stamps the run document
+  (`state.contextFileStamp` = path + mtime, taken after the step's save,
+  when the context is built); the `applyAction` wrapper refuses to apply
+  anything when the file's mtime changed in between, returning "The
+  document changed on disk since this run read its context… re-send your
+  message for a fresh outline." Test: multi-action.test.ts "mid-run
+  staleness guard…" (agent override mutates the file mid-prompt; asserts
+  the error frame, no applied frame, user's edit intact on disk).
 
 ### Rejected / deferred alternatives
 

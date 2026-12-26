@@ -732,6 +732,55 @@ describe('multi-action runs over the message stream', () => {
     expect(frames.at(-1)).toEqual({ done: true });
   });
 
+  it('mid-run staleness guard: aborts the edit when the document changed on disk since the context was read', async () => {
+    // Live 2026-12-26: the user edited/saved in LyX while the agent worked
+    // from an older outline. Verification checks the CURRENT file, so a
+    // stale-address edit could otherwise land in the wrong paragraph.
+    // readStep stamps the run document (path + mtime) when it builds the
+    // context; applyAction refuses when the file changed in between.
+    const prompts: string[] = [];
+    let fileRef = '';
+    const agent: AgentRunner = {
+      async start() {},
+      stop() {},
+      async createSession() {},
+      cancel() {},
+      async prompt(_sessionId: string, content: ContentBlock[]): Promise<string> {
+        prompts.push(content.map((b) => (b.type === 'text' ? b.text : '')).join('\n'));
+        if (prompts.length === 1) {
+          // The user edits + saves in LyX while the agent is thinking.
+          const current = await fs.readFile(fileRef, 'utf8');
+          await fs.writeFile(fileRef, current.replace('second body', 'second body EDITED BY USER'), 'utf8');
+          // Force a clearly different mtime (same-millisecond writes could
+          // otherwise compare equal).
+          const future = new Date(Date.now() + 60_000);
+          await fs.utimes(fileRef, future, future);
+        }
+        return 'Rewriting p2.\n```lyx\n\\begin_layout Standard\nrewritten by agent\n\\end_layout\n```\n[ACTION: rewrite-at p2]';
+      },
+    };
+    const harness = await startHarness([], {}, agent);
+    fileRef = harness.doc.file;
+    cleanups.push(async () => {
+      await new Promise<void>((resolve) => harness.server.close(() => resolve()));
+      await fs.rm(harness.doc.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
+
+    const res = await fetch(`${harness.base}/api/session/${harness.sessionId}/message/stream`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message: 'rewrite p2' }),
+    });
+    const frames = await readSse(res);
+
+    expect(frames.some((f) => typeof f.error === 'string' && (f.error as string).includes('changed on disk'))).toBe(true);
+    expect(frames.some((f) => typeof f.applied === 'string')).toBe(false);
+    const onDisk = await fs.readFile(harness.doc.file, 'utf8');
+    expect(onDisk).toContain('EDITED BY USER');
+    expect(onDisk).not.toContain('rewritten by agent');
+    expect(frames.at(-1)).toEqual({ done: true });
+  });
+
   it('write-only mode: verifies the paste in the buffer via clipboard, not the file', async () => {
     // Deaf pipe: gotoParagraph skips the copy-verify for paste actions and
     // applyAction verifies post-paste (save -> re-parse -> block match).

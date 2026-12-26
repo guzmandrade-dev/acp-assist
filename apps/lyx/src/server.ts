@@ -217,6 +217,15 @@ export interface LyxState {
    */
   runOriginKey: string | null;
   /**
+   * File stamp (path + mtime) of the run document at the moment readStep
+   * built the agent's context. applyAction refuses to edit when the file
+   * changed on disk in between (mid-run staleness guard, live 2026-12-26:
+   * the user edited/saved in LyX while the agent worked from an older
+   * outline — verification still passed because it checks the CURRENT
+   * file, not the agent's intent).
+   */
+  contextFileStamp?: { path: string; mtimeMs: number } | null;
+  /**
    * One-shot note for the agent, appended to the next context block and
    * cleared: set when the app had to switch the editor back to the run's
    * document mid-run (another file of a multi-file document was opened in
@@ -2317,6 +2326,19 @@ function createLyxBackend(
       }
       const contextText = await buildContextBlock(session);
       const selection = await readSelectionFor(session);
+      // Mid-run staleness guard stamp: record the file state this context
+      // was built from (after this step's save). applyAction refuses to
+      // edit when the file changed on disk in between.
+      if (session.state.documentPath) {
+        const mtimeMs = await fs
+          .stat(session.state.documentPath)
+          .then((st) => st.mtimeMs)
+          .catch(() => null);
+        session.state.contextFileStamp =
+          mtimeMs === null ? null : { path: session.state.documentPath, mtimeMs };
+      } else {
+        session.state.contextFileStamp = null;
+      }
       return { data: { contextText, selection } };
     },
 
@@ -2367,6 +2389,29 @@ function createLyxBackend(
     },
 
     async applyAction(session, outcome, stepData, step): Promise<AppliedResult> {
+      // Mid-run staleness guard: if the run document changed on disk since
+      // readStep built the context, the agent's [pN] addresses may be stale
+      // (verification checks the CURRENT file, not the agent's intent) —
+      // abort before anything is applied.
+      const stamp = session.state.contextFileStamp;
+      const runPath =
+        session.state.runDocKey && session.state.runDocKey !== UNSAVED_KEY
+          ? session.state.runDocKey
+          : session.state.documentPath;
+      if (stamp && runPath && stamp.path === runPath) {
+        const mtimeMs = await fs.stat(runPath).then((st) => st.mtimeMs).catch(() => null);
+        if (mtimeMs !== null && mtimeMs !== stamp.mtimeMs) {
+          return {
+            ok: false,
+            error:
+              'The document changed on disk since this run read its context ' +
+              '(saved or edited in LyX while the agent was thinking?), so the paragraph ' +
+              'addresses may be stale. Nothing was applied — re-send your message for a ' +
+              'fresh outline.',
+            description: '',
+          };
+        }
+      }
       // Cross-file switch action (multi-file document groups).
       if (outcome.action === 'edit-file') {
         return await applyEditFileSwitch(session, outcome);
