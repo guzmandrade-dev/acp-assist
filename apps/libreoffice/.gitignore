@@ -3,7 +3,12 @@ node_modules/
 dist/
 release/
 dist-release/
-build/
+# Build icons are COMMITTED (rendered from public/logo.svg + favicon.svg via
+# design/logo-concepts/render_icons.py); everything else in build/ stays ignored.
+build/*
+!build/icon-256.png
+!build/icon-512.png
+!build/icon.ico
 release-out/
 *.log
 
