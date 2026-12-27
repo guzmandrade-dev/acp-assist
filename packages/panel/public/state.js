@@ -45,6 +45,8 @@ export const chat = document.getElementById('chat');
 export const statusEl = document.getElementById('status');
 export const statusText = document.getElementById('status-text');
 export const docEl = document.getElementById('doc');
+export const docInfoEl = document.getElementById('doc-info');
+export const docInfoToggleBtn = document.getElementById('doc-info-toggle');
 export const agentModelEl = document.getElementById('agent-model');
 export const selectionEl = document.getElementById('selection');
 export const docSelect = document.getElementById('doc-select');
@@ -228,6 +230,13 @@ export const state = {
    * Empty = the app's default/auto-detect target.
    */
   targetApp: '',
+  /**
+   * Document-details block (file path, model badge, VCS pill) collapsed
+   * behind its status-row toggle. Persisted server-side via
+   * /api/settings/agent (docInfoCollapsed) — the companion's random port
+   * makes localStorage unusable. Default false (expanded).
+   */
+  docInfoCollapsed: false,
 };
 
 /**

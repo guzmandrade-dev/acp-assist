@@ -105,6 +105,7 @@ export function readAgentSettingsBody(body: unknown): Partial<AgentSettings> {
     out.clipboardTransport = b.clipboardTransport;
   }
   if (typeof b.autoContinueEdits === 'boolean') out.autoContinueEdits = b.autoContinueEdits;
+  if (typeof b.docInfoCollapsed === 'boolean') out.docInfoCollapsed = b.docInfoCollapsed;
   const maxActions = normalizeMaxActionsPerMessage(b.maxActionsPerMessage);
   if (maxActions !== undefined) out.maxActionsPerMessage = maxActions;
   return out;

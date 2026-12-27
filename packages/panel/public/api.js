@@ -29,6 +29,12 @@ export async function saveLocale(locale) {
   return putSettings(JSON.stringify({ locale }));
 }
 
+/** Persist only the document-details collapsed preference (PUT merges). */
+export function saveDocInfoCollapsed(collapsed) {
+  state.docInfoCollapsed = collapsed;
+  putSettings(JSON.stringify({ docInfoCollapsed: collapsed })).catch(() => {});
+}
+
 /**
  * Fetch helper for the companion API: attaches the bearer token that the
  * boot script injected same-origin, decodes JSON error bodies into
@@ -107,6 +113,7 @@ export async function loadSettings() {
       if (autoContinueEl) autoContinueEl.checked = s.autoContinueEdits;
     }
     if (typeof s.targetApp === 'string') state.targetApp = s.targetApp;
+    if (typeof s.docInfoCollapsed === 'boolean') state.docInfoCollapsed = s.docInfoCollapsed;
     if ((s.clipboardTransport === 'auto' || s.clipboardTransport === 'wayland' || s.clipboardTransport === 'x11') && clipboardTransportEl) {
       clipboardTransportEl.value = s.clipboardTransport;
     }

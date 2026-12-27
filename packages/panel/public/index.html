@@ -120,18 +120,28 @@
   </div>
 
   <div class="context">
-    <div id="status" class="status" role="status" aria-live="polite">
-      <span class="dot" aria-hidden="true"></span>
-      <span id="status-text" data-i18n="status.checkingEditor">checking the editor&hellip;</span>
-      <button id="install-btn" class="install-btn" hidden
-        title="Install the ACP Assist bridge extension into your LibreOffice" data-i18n-attr="title:install.buttonTooltip" data-i18n="install.buttonLabel">
-        Install bridge&hellip;</button>
-      <span id="bridge-spinner" class="bridge-spinner" aria-hidden="true" hidden></span>
-      <span id="bridge-busy-text" class="bridge-busy-text" hidden>talking to the editor&hellip;</span>
+    <div class="context-head">
+      <div id="status" class="status" role="status" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="status-text" data-i18n="status.checkingEditor">checking the editor&hellip;</span>
+        <button id="install-btn" class="install-btn" hidden
+          title="Install the ACP Assist bridge extension into your LibreOffice" data-i18n-attr="title:install.buttonTooltip" data-i18n="install.buttonLabel">
+          Install bridge&hellip;</button>
+        <span id="bridge-spinner" class="bridge-spinner" aria-hidden="true" hidden></span>
+        <span id="bridge-busy-text" class="bridge-busy-text" hidden>talking to the editor&hellip;</span>
+      </div>
+      <button id="doc-info-toggle" class="doc-info-toggle" type="button" aria-expanded="true" aria-controls="doc-info"
+        title="Hide the document details (path, model, version control)" aria-label="Hide the document details">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
     </div>
-    <div id="doc" class="doc" title=""></div>
-    <span id="agent-model" class="model-badge" hidden></span>
-    <span id="vcs-warn" class="vcs-warn" hidden title="This document is not in a version-controlled folder. The assistant will ask for consent before its first save." data-i18n-attr="title:consent.vcsWarnTooltip" data-i18n="consent.vcsWarnBadge">no version control</span>
+    <div id="doc-info" class="doc-info">
+      <div id="doc" class="doc" title=""></div>
+      <span id="agent-model" class="model-badge" hidden></span>
+      <span id="vcs-warn" class="vcs-warn" hidden title="This document is not in a version-controlled folder. The assistant will ask for consent before its first save." data-i18n-attr="title:consent.vcsWarnTooltip" data-i18n="consent.vcsWarnBadge">no version control</span>
+    </div>
     <button id="consent-warn" class="vcs-warn consent-warn" hidden type="button"
       title="Saving this file by the assistant is not authorized yet — click to open the authorization dialog again (e.g. after cancelling it by mistake)" data-i18n-attr="title:consent.authorizeTooltip">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

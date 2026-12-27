@@ -554,4 +554,42 @@ describe('shared panel assets', () => {
     expect(css).toContain('.consent-warn');
     expect(css).toMatch(/\.consent-warn\s*\{[^}]*cursor:\s*pointer/);
   });
+
+  it('the document details (path, model, VCS) collapse behind a persisted status-row toggle', async () => {
+    const dir = panelPublicDir();
+    const read = async (name: string) => fs.readFile(path.join(dir, name), 'utf8');
+    const html = await read('index.html');
+    // The toggle lives in the status row; the details block wraps the path,
+    // the model badge, and the VCS pill (consent badge + selection stay out).
+    expect(html).toContain('id="doc-info-toggle"');
+    expect(html).toContain('id="doc-info"');
+    expect(html).toContain('aria-controls="doc-info"');
+    expect(html.indexOf('id="doc-info-toggle"')).toBeLessThan(html.indexOf('id="doc-info"'));
+    expect(html.indexOf('id="doc-info"')).toBeLessThan(html.indexOf('id="doc"'));
+    expect(html.indexOf('id="doc"')).toBeLessThan(html.indexOf('id="agent-model"'));
+    expect(html.indexOf('id="agent-model"')).toBeLessThan(html.indexOf('id="vcs-warn"'));
+    expect(html.indexOf('id="vcs-warn"')).toBeLessThan(html.indexOf('id="consent-warn"'));
+    // state.js carries the element refs + the persisted preference field.
+    const stateSrc = await read('state.js');
+    expect(stateSrc).toContain("getElementById('doc-info')");
+    expect(stateSrc).toContain("getElementById('doc-info-toggle')");
+    expect(stateSrc).toContain('docInfoCollapsed');
+    // doc-info.js implements the toggle and persists via the agent settings
+    // (localStorage cannot survive the companion's random-port origins).
+    const diSrc = await read('doc-info.js');
+    expect(diSrc).toContain('export function setupDocInfoToggle()');
+    expect(diSrc).toContain('aria-expanded');
+    expect(diSrc).toContain('saveDocInfoCollapsed');
+    expect(diSrc).toContain('status.showDocInfo');
+    expect(diSrc).toContain('status.hideDocInfo');
+    const apiSrc = await read('api.js');
+    expect(apiSrc).toContain('docInfoCollapsed');
+    // app.js wires the setup after settings load; the CSS styles the toggle.
+    const appSrc = await read('app.js');
+    expect(appSrc).toContain('setupDocInfoToggle');
+    const css = await read('style.css');
+    expect(css).toContain('.doc-info-toggle');
+    expect(css).toContain('.doc-info');
+    expect(css).toContain('.context-head');
+  });
 });

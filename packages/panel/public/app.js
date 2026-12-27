@@ -45,6 +45,7 @@ import {
   withbridgeBusy,
 } from './status.js';
 import { connect, reconnect, send, newSession } from './conversation.js';
+import { setupDocInfoToggle } from './doc-info.js';
 import { refreshDocuments, refreshSelection } from './documents.js';
 import { applyInstallButtonLocale } from './install.js';
 import './review.js';
@@ -219,6 +220,7 @@ async function start() {
   }
   applyInstallButtonLocale();
   setupChatSearch();
+  setupDocInfoToggle();
   setupAppSwitcher();
   setupTargetAppPicker();
   setupUpdateRow();

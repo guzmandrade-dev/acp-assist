@@ -124,6 +124,12 @@ describe('readAgentSettingsBody', () => {
     expect(readAgentSettingsBody({ showFullHistory: 'no' })).toEqual({});
   });
 
+  it('keeps a boolean docInfoCollapsed and ignores non-booleans', () => {
+    expect(readAgentSettingsBody({ docInfoCollapsed: true })).toEqual({ docInfoCollapsed: true });
+    expect(readAgentSettingsBody({ docInfoCollapsed: false })).toEqual({ docInfoCollapsed: false });
+    expect(readAgentSettingsBody({ docInfoCollapsed: 'yes' })).toEqual({});
+  });
+
   it('keeps a valid maxActionsPerMessage and clamps it to [1, 50]', () => {
     expect(readAgentSettingsBody({ maxActionsPerMessage: 20 })).toEqual({ maxActionsPerMessage: 20 });
     expect(readAgentSettingsBody({ maxActionsPerMessage: 2.7 })).toEqual({ maxActionsPerMessage: 3 });

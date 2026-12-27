@@ -281,6 +281,59 @@ body {
   flex-shrink: 0;
 }
 
+/* Status row + the document-details toggle share one line so the
+   collapsible block costs nothing vertically when collapsed. */
+.context-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.context-head .status {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The collapsible document-details block (file path, model badge, VCS
+   pill). [hidden] wins via the global !important rule, so display:flex
+   here is safe. */
+.doc-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.doc-info-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px; height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--duration-fast) var(--ease-out),
+              color var(--duration-fast) var(--ease-out);
+}
+.doc-info-toggle:hover {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+.doc-info-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.doc-info-toggle svg {
+  transition: transform var(--duration-base) var(--ease-out);
+}
+/* Expanded (details visible) points up = "click to collapse"; collapsed
+   points down = "click to expand". */
+.doc-info-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
 .status {
   display: flex;
   align-items: center;

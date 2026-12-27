@@ -82,6 +82,14 @@ export interface AgentSettings {
    * file-write fallback may still be needed there). Absent = 'auto'.
    */
   clipboardTransport?: 'auto' | 'wayland' | 'x11';
+  /**
+   * Panel UI preference (persisted server-side like showFullHistory — the
+   * companion's random port makes localStorage unusable): when true, the
+   * status area's document-details block (file path, model badge,
+   * version-control pill) starts COLLAPSED behind its toggle instead of
+   * expanded. Absent = false (expanded, the original layout).
+   */
+  docInfoCollapsed?: boolean;
 }
 
 /**

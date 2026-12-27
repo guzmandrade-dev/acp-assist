@@ -947,8 +947,16 @@ msgid "status.connectFailed"
 msgstr "no se pudo conectar: {error}"
 
 #. js-lingui-explicit-id
+msgid "status.hideDocInfo"
+msgstr "Ocultar los detalles del documento (ruta, modelo, control de versiones)"
+
+#. js-lingui-explicit-id
 msgid "status.serverUnreachable"
 msgstr "servidor inalcanzable — reinicia la aplicación"
+
+#. js-lingui-explicit-id
+msgid "status.showDocInfo"
+msgstr "Mostrar los detalles del documento (ruta, modelo, control de versiones)"
 
 #. js-lingui-explicit-id
 msgid "status.talkingToEditor"
