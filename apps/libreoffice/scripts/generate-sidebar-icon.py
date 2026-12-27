@@ -3,12 +3,14 @@
 
 The deck IconURL (Sidebar.xcu) points at icon.png and LibreOffice
 renders a PNG at native size in the deck bar, so this is a 32x32 RGBA.
-The icon must stay high-contrast on the LIGHT deck bar: the previous
-version was the app logo (light paper card on a transparent background)
-and rendered as a near-invisible white square (user report 2026-11-07,
-AGENTS.md rule 41). This design mirrors public/logo.svg — tilted paper
-card with a LibreOffice-green title bar and a red AI spark — on a solid
-dark rounded square. Drawn at 4x supersampling, downscaled with LANCZOS.
+The icon must stay high-contrast on the LIGHT deck bar (AGENTS.md rule 41:
+an earlier light-card version rendered as a near-invisible white square).
+The new design mirrors public/favicon.svg — the Escribidore ape badge:
+dark ink rounded square with the cream monkey peeking over the page,
+which is inherently high-contrast on the light deck bar. Drawn at 4x
+supersampling, downscaled with LANCZOS. Stroked rings are drawn as
+outer+inner ellipses because PIL strokes inward while SVG/GDI+ center
+them on the path.
 
 Usage: python scripts/generate-sidebar-icon.py [--out extension/icon.png] [--size 32]
 """
@@ -19,42 +21,56 @@ import os
 from PIL import Image, ImageDraw
 
 S = 4                            # supersample factor
-BG = (31, 35, 43, 255)           # dark slate rounded square
-CARD = (250, 248, 242, 255)      # paper card
-CARD_EDGE = (216, 210, 196, 255)
-GREEN = (24, 163, 3, 255)        # LibreOffice green title bar
-SPARK = (217, 79, 43, 255)       # red AI spark
+INK = (46, 58, 70, 255)          # badge + details (#2e3a46)
+CREAM = (250, 247, 240, 255)     # glyph (#faf7f0)
+
+# favicon.svg geometry lives on a 64x64 grid; factor maps it to the canvas.
+GRID = 64
 
 
 def render(size: int) -> Image.Image:
     n = size * S
+    f = n / GRID
     img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, n - 1, n - 1], radius=7 * S, fill=BG)
 
-    # Tilted paper card on its own layer, rotated -6 deg like logo.svg.
-    card = Image.new("RGBA", (n, n), (0, 0, 0, 0))
-    cd = ImageDraw.Draw(card)
-    cd.rounded_rectangle([8 * S, 6 * S, 24 * S, 27 * S], radius=3 * S,
-                         fill=CARD, outline=CARD_EDGE, width=S)
-    # Green title bar (body text lines vanish at 32px).
-    cd.rounded_rectangle([11 * S, 10 * S, 21 * S, 13 * S], radius=1.5 * S,
-                         fill=GREEN)
-    card = card.rotate(-6, resample=Image.BICUBIC,
-                       center=(16 * S, 16.5 * S))
-    img = Image.alpha_composite(img, card)
+    def box(x0, y0, x1, y1):
+        return [x0 * f, y0 * f, x1 * f, y1 * f]
 
-    # Red 4-point spark overlapping the card's top-right corner.
-    d = ImageDraw.Draw(img)
-    sx, sy, sr = 24.5 * S, 7.5 * S, 5.5 * S
-    k = 0.28
-    pts = [(sx, sy - sr), (sx + k * sr, sy - k * sr), (sx + sr, sy),
-           (sx + k * sr, sy + k * sr), (sx, sy + sr), (sx - k * sr, sy + k * sr),
-           (sx - sr, sy), (sx - k * sr, sy - k * sr)]
-    for i in range(len(pts)):
-        d.line([pts[i], pts[(i + 1) % len(pts)]],
-               fill=(255, 255, 255, 255), width=2 * S)
-    d.polygon(pts, fill=SPARK)
+    def ellipse(cx, cy, rx, ry, **kw):
+        d.ellipse(box(cx - rx, cy - ry, cx + rx, cy + ry), **kw)
+
+    def rrect(x0, y0, x1, y1, r, **kw):
+        d.rounded_rectangle(box(x0, y0, x1, y1), radius=r * f, **kw)
+
+    # Badge (full-bleed rounded square).
+    rrect(0, 0, GRID, GRID, 14, fill=INK)
+
+    # Ears + head.
+    ellipse(12.5, 30, 6, 6, fill=CREAM)
+    ellipse(51.5, 30, 6, 6, fill=CREAM)
+    ellipse(32, 26, 17, 15, fill=CREAM)
+
+    # Glasses: rings as outer+inner ellipses (centered stroke), plus bridge.
+    for cx in (24, 40):
+        ellipse(cx, 24, 6.4 + 2.3, 6.4 + 2.3, fill=INK)
+        ellipse(cx, 24, 6.4 - 2.3, 6.4 - 2.3, fill=CREAM)
+    d.rectangle(box(30.4, 24 - 2.3, 33.6, 24 + 2.3), fill=INK)
+
+    # Page over the mouth: dog-ear + one text line.
+    rrect(16, 33, 48, 45, 2, fill=CREAM, outline=INK, width=max(1, round(2.4 * f)))
+    d.polygon([(44 * f, 33 * f), (48 * f, 33 * f), (48 * f, 37 * f)], fill=INK)
+    rrect(21, 37, 37, 39.6, 1.3, fill=INK)
+
+    # Roller with end caps.
+    rrect(8, 43, 56, 49, 3, fill=CREAM)
+    rrect(7, 41, 11, 51, 2, fill=CREAM)
+    rrect(53, 41, 57, 51, 2, fill=CREAM)
+
+    # Keyboard + three keys.
+    rrect(12, 51, 52, 60, 3, fill=CREAM)
+    for cx in (22, 32, 42):
+        ellipse(cx, 55.5, 2, 2, fill=INK)
 
     return img.resize((size, size), Image.LANCZOS)
 
