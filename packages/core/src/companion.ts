@@ -677,9 +677,13 @@ export function createCompanionServer<TState>(
         res.status(400).json({ error: 'file is required' });
         return;
       }
-      await promoteConversation(options.historyDir, key, file);
       const store = storeFor(session);
+      // Flush pending turns to the CURRENT active file FIRST: promote
+      // archives that file (capturing the latest turns) and renames the
+      // chosen one to the active name. Flushing after the promote would
+      // write the old in-memory turns over the just-promoted history.
       await store.flush(key);
+      await promoteConversation(options.historyDir, key, file);
       session.conversations.delete(key);
       session.historyHandoff.delete(key);
       const turns = await loadHistory(options.historyDir, key);
