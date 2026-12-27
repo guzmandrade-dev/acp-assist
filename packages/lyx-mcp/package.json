@@ -31,12 +31,12 @@
   "license": "MIT",
   "dependencies": {},
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/node": "^26.6.12",
     "@acp-assist/core": "*",
     "esbuild": "^0.28.2",
     "lyx-acp-assist": "*",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "zod": "^4.6.5"
   },
