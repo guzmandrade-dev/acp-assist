@@ -77,6 +77,7 @@ export const clipboardTransportEl = document.getElementById('clipboard-transport
 export const clipboardTransportRow = document.getElementById('clipboard-transport-row');
 export const attachBtn = document.getElementById('attach');
 export const newSessionBtn = document.getElementById('new-session');
+export const sessionsBtn = document.getElementById('sessions');
 export const fileInput = document.getElementById('file-input');
 export const chipsEl = document.getElementById('chips');
 export const contextUsage = document.getElementById('contextUsage');

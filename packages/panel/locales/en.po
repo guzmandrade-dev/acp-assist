@@ -135,6 +135,10 @@ msgid "composer.newSessionTooltip"
 msgstr "Start a new session: the current conversation is archived under this document and a fresh agent session begins (no app restart needed)"
 
 #. js-lingui-explicit-id
+msgid "composer.noPreviousSessions"
+msgstr "No previous conversations are saved for this document yet."
+
+#. js-lingui-explicit-id
 msgid "composer.pdfHint"
 msgstr "The agent answers in prose — the PDF is never edited. Open in viewer shows the PDF beside this panel."
 
@@ -149,6 +153,14 @@ msgstr "Ask the agent. It reads the document and your selection, then decides: r
 #. js-lingui-explicit-id
 msgid "composer.sendTooltip"
 msgstr "Send message (Enter)"
+
+#. js-lingui-explicit-id
+msgid "composer.sessions"
+msgstr "Sessions…"
+
+#. js-lingui-explicit-id
+msgid "composer.sessionsTooltip"
+msgstr "Open the conversation picker: switch to a previous conversation or start a new one"
 
 #. js-lingui-explicit-id
 msgid "composer.stopTooltip"

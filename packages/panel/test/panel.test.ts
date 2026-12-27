@@ -592,4 +592,38 @@ describe('shared panel assets', () => {
     expect(css).toContain('.doc-info');
     expect(css).toContain('.context-head');
   });
+
+  it('the composer Sessions button reopens the previous-conversation picker mid-session', async () => {
+    const dir = panelPublicDir();
+    const read = async (name: string) => fs.readFile(path.join(dir, name), 'utf8');
+    const html = await read('index.html');
+    // The button sits in the footer row right after New session.
+    expect(html).toContain('id="sessions"');
+    const row = html.slice(html.indexOf('<div class="row">'), html.indexOf('</div>', html.indexOf('<div class="row">')));
+    expect(row.indexOf('id="sessions"')).toBeGreaterThan(row.indexOf('id="new-session"'));
+    expect(row.indexOf('id="sessions"')).toBeLessThan(row.indexOf('id="undo"'));
+    // state.js carries the element ref.
+    const stateSrc = await read('state.js');
+    expect(stateSrc).toContain("getElementById('sessions')");
+    expect(stateSrc).toContain('sessionsBtn');
+    // app.js wires the click and shows the button outside PDF mode.
+    const appSrc = await read('app.js');
+    expect(appSrc).toMatch(/sessionsBtn\.addEventListener\('click',\s*openSessionPicker\)/);
+    expect(appSrc).toContain('openSessionPicker');
+    // conversation.js implements it: empty list -> hint; '__new__' -> the
+    // New session flow; an archived file -> switch + reconnect (a mid-session
+    // switch needs a fresh agent process, unlike the connect-time in-place
+    // applyDocIntroChoice).
+    const convSrc = await read('conversation.js');
+    expect(convSrc).toContain('export async function openSessionPicker()');
+    expect(convSrc).toContain('fetchConversations');
+    expect(convSrc).toContain('composer.noPreviousSessions');
+    expect(convSrc).toMatch(/export async function openSessionPicker\(\)[\s\S]*?\/conversation\/switch[\s\S]*?await reconnect\(\)/);
+    // save-consent.js exposes the shared fetch + the generalized reopen.
+    const scSrc = await read('save-consent.js');
+    expect(scSrc).toContain('export async function fetchConversations()');
+    expect(scSrc).toMatch(/export async function reopenDocIntro\(conversations\)/);
+    // status.js disables the button while busy / connecting / no session.
+    const statusSrc = await read('status.js');
+    expect(statusSrc).toMatch(/sessionsBtn\.disabled\s*=/);
 });

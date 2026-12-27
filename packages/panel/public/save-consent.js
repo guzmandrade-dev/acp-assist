@@ -218,6 +218,21 @@ export async function requestSaveConsent(docPath) {
 }
 
 /**
+ * Fetch the persisted conversations of the session's current document key
+ * (best-effort: [] when there is no session, the request fails, or history
+ * is not configured server-side — the modal works without the list).
+ */
+export async function fetchConversations() {
+  if (!state.sessionId) return [];
+  try {
+    const r = await api(`/api/session/${state.sessionId}/conversations`);
+    return Array.isArray(r.conversations) ? r.conversations : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Show the consolidated start-working modal (edit notice + VCS status +
  * previous-conversation picker) once per document key per panel session —
  * at connect time and whenever the active document changes, NOT on send.
@@ -232,15 +247,7 @@ export async function maybeShowDocIntro() {
   if (state.docIntroDone.has(key)) return null;
   state.docIntroDone.add(key);
   if (!consentBackdrop) return { accepted: true, choice: CHOICE_CURRENT };
-  let conversations = [];
-  if (state.sessionId) {
-    try {
-      const r = await api(`/api/session/${state.sessionId}/conversations`);
-      if (Array.isArray(r.conversations)) conversations = r.conversations;
-    } catch {
-      /* the list is best-effort — the modal works without it */
-    }
-  }
+  const conversations = await fetchConversations();
   const result = await showDocModal(state.activeDocPath, conversations);
   if (!result.accepted) {
     // Cancelled: the status-bar badge stays/becomes visible so the user can
@@ -260,30 +267,31 @@ export async function maybeShowDocIntro() {
 }
 
 /**
- * Reopen the start-working modal for the ACTIVE document on demand (the
- * status-bar "authorize saving" badge click). The once-per-document intro
- * stays, but a cancelled decision must be changeable without an app
- * restart. Returns { accepted, choice } like maybeShowDocIntro, or null when
- * there is nothing to ask (no consent feature / no active document). The
- * caller applies the conversation choice (applyDocIntroChoice).
+ * Reopen the start-working modal for the ACTIVE document on demand — the
+ * status-bar "authorize saving" badge click (documents.js) and the composer
+ * "Sessions…" button (conversation.js openSessionPicker). Unlike
+ * maybeShowDocIntro this is NOT once-per-document: a cancelled or wrong
+ * decision must be changeable without an app restart. Returns
+ * { accepted, choice } like maybeShowDocIntro, or null when there is no
+ * modal to show. The caller applies the conversation choice.
+ *
+ * `conversations` may be prefetched by the caller (the Sessions button
+ * checks for an empty list before opening); otherwise it is fetched here.
+ * Save-consent registration stays the LyX special case (HAS_SAVE_CONSENT):
+ * other apps never write the file, so there is nothing to register — but
+ * their conversation picker works the same.
  */
-export async function reopenDocIntro() {
-  if (!HAS_SAVE_CONSENT || !consentBackdrop || !state.activeDocPath) return null;
-  let conversations = [];
-  if (state.sessionId) {
-    try {
-      const r = await api(`/api/session/${state.sessionId}/conversations`);
-      if (Array.isArray(r.conversations)) conversations = r.conversations;
-    } catch {
-      /* the list is best-effort — the modal works without it */
-    }
-  }
-  const result = await showDocModal(state.activeDocPath, conversations);
+export async function reopenDocIntro(conversations) {
+  if (!consentBackdrop) return null;
+  const list = conversations ?? (await fetchConversations());
+  const result = await showDocModal(state.activeDocPath, list);
   if (!result.accepted) {
     updateConsentWarn();
     return result;
   }
-  if (state.docVersionControlled === false) await registerConsent(state.activeDocPath);
+  if (HAS_SAVE_CONSENT && state.activeDocPath && state.docVersionControlled === false) {
+    await registerConsent(state.activeDocPath);
+  }
   updateConsentWarn();
   return result;
 }

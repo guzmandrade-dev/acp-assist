@@ -16,6 +16,7 @@ import {
   pinBtn,
   reconnectBtn,
   newSessionBtn,
+  sessionsBtn,
   cmdEl,
   localeEl,
   docSelect,
@@ -44,7 +45,7 @@ import {
   updateComposerState,
   withbridgeBusy,
 } from './status.js';
-import { connect, reconnect, send, newSession } from './conversation.js';
+import { connect, reconnect, send, newSession, openSessionPicker } from './conversation.js';
 import { setupDocInfoToggle } from './doc-info.js';
 import { refreshDocuments, refreshSelection } from './documents.js';
 import { applyInstallButtonLocale } from './install.js';
@@ -124,6 +125,13 @@ reconnectBtn.addEventListener('click', reconnect);
 // New session: archive this conversation and start a fresh agent session
 // in place — no app restart (see conversation.js newSession()).
 newSessionBtn.addEventListener('click', newSession);
+
+// Sessions…: reopen the start-working modal's previous-conversation picker
+// mid-session (see conversation.js openSessionPicker). Hidden in PDF mode,
+// where the modal's edit-notice copy does not apply.
+if (sessionsBtn) {
+  sessionsBtn.addEventListener('click', openSessionPicker);
+}
 
 // Clicking the file dropdown means "show me the open documents", but the
 // list is only as fresh as the last connect — and the editor pipe (LyX/LO)
@@ -224,6 +232,9 @@ async function start() {
   setupAppSwitcher();
   setupTargetAppPicker();
   setupUpdateRow();
+  // The Sessions… picker button: everywhere the start-working modal applies
+  // (not PDF mode, whose "document" is read-only).
+  if (sessionsBtn && !CONFIG.pdfMode) sessionsBtn.hidden = false;
   input.placeholder = t('composer.placeholder', 'Ask the agent. It reads the document and your selection, then decides: reply here, insert at the cursor, or rewrite what you selected.');
   // PDF-review mode: the "document" is a read-only PDF, so the composer
   // swaps Undo for Review… and gains Open-in-viewer; the agent only ever

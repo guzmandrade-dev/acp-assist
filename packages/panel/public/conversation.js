@@ -35,7 +35,9 @@ import { updateAgentModel } from './model.js';
 import { scrollToBottomIfNear } from './messages.js';
 import {
   HAS_SAVE_CONSENT,
+  fetchConversations,
   maybeShowDocIntro,
+  reopenDocIntro,
   requestSaveConsent,
   setDocInfo,
 } from './save-consent.js';
@@ -708,6 +710,46 @@ export async function newSession() {
     // Re-derive the disabled state from the (possibly failed) connect.
     updateComposerState();
   }
+}
+
+/**
+ * Open the start-working modal on demand from the composer "Sessions…"
+ * button — the same previous-conversation picker shown at connect, so a
+ * wrong choice can be fixed mid-session. Unlike the connect-time path
+ * (applyDocIntroChoice, which applies the choice in place because the agent
+ * process is still fresh), applying a choice here RE-CONNECTS: a mid-session
+ * switch must start a fresh agent process, otherwise the switched-in history
+ * would be replayed on top of the old conversation still in the agent's
+ * context (the server re-seeds the replay handoff on switch; only a fresh
+ * session replays it into a clean agent).
+ */
+export async function openSessionPicker() {
+  if (state.busy || state.connecting || state.consentResolver || !state.sessionId) return;
+  const conversations = await fetchConversations();
+  if (conversations.length === 0) {
+    addSystemMessage(t('composer.noPreviousSessions', 'No previous conversations are saved for this document yet.'));
+    return;
+  }
+  const result = await reopenDocIntro(conversations);
+  if (!result?.accepted) return;
+  const choice = result.choice;
+  if (!choice || choice === '__current__') return;
+  if (choice === '__new__') {
+    // Same flow as the New session button: archive the current conversation
+    // and reconnect so a fresh agent process starts.
+    await newSession();
+    return;
+  }
+  try {
+    await api(`/api/session/${state.sessionId}/conversation/switch`, {
+      method: 'POST',
+      body: JSON.stringify({ file: choice }),
+    });
+  } catch (e) {
+    addSystemMessage(t('feedback.error', 'error: {message}', { message: e.message }), true);
+    return;
+  }
+  await reconnect();
 }
 
 /** Tear down the current session (agent process included) and start a new one. */

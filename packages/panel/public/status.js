@@ -16,6 +16,7 @@ import {
   undoBtn,
   attachBtn,
   newSessionBtn,
+  sessionsBtn,
   input,
 } from './state.js';
 import { api } from './api.js';
@@ -68,6 +69,7 @@ export function updateComposerState() {
   undoBtn.disabled = !state.sessionId || state.busy;
   attachBtn.disabled = !state.sessionId || state.busy;
   if (newSessionBtn) newSessionBtn.disabled = !state.sessionId || state.busy || state.connecting;
+  if (sessionsBtn) sessionsBtn.disabled = !state.sessionId || state.busy || state.connecting;
   stopBtn.hidden = !state.busy;
   // textarea stays enabled for typing per spec
   if (input) input.disabled = false;
