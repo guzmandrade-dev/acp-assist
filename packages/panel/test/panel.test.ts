@@ -626,4 +626,13 @@ describe('shared panel assets', () => {
     // status.js disables the button while busy / connecting / no session.
     const statusSrc = await read('status.js');
     expect(statusSrc).toMatch(/sessionsBtn\.disabled\s*=/);
+    // connect()/reconnect() re-derive the composer state AFTER clearing the
+    // connecting flag: doConnect's own refresh runs while it is still set,
+    // which otherwise leaves New session / Sessions… disabled until an
+    // unrelated event refreshes them.
+    const finallyBlocks = convSrc.match(/finally\s*\{[^}]*\}/g) ?? [];
+    const cleared = finallyBlocks.filter((b) => b.includes('state.connecting = false;'));
+    expect(cleared.length).toBeGreaterThanOrEqual(2);
+    for (const block of cleared) expect(block).toContain('updateComposerState()');
+  });
 });

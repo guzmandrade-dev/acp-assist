@@ -599,6 +599,11 @@ export async function connect() {
     await doConnect();
   } finally {
     state.connecting = false;
+    // Re-derive the composer state now that the flag cleared: doConnect's
+    // own refresh ran while connecting was still true, which left New
+    // session / Sessions… disabled after every connect until an unrelated
+    // event (message send, bridge-busy change) refreshed them.
+    updateComposerState();
   }
 }
 
@@ -792,5 +797,8 @@ export async function reconnect() {
   } finally {
     state.connecting = false;
     reconnectBtn.disabled = false;
+    // Same post-connect refresh as connect(): doConnect's refresh ran while
+    // the connecting flag was still set.
+    updateComposerState();
   }
 }
