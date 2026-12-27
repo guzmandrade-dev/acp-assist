@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Escribidore">
+  <rect x="0" y="0" width="64" height="64" rx="14" fill="#2e3a46"/>
+  <!-- Ears -->
+  <circle cx="12.5" cy="30" r="6" fill="#faf7f0"/>
+  <circle cx="51.5" cy="30" r="6" fill="#faf7f0"/>
+  <!-- Head -->
+  <ellipse cx="32" cy="26" rx="17" ry="15" fill="#faf7f0"/>
+  <!-- Glasses -->
+  <g stroke="#2e3a46" stroke-width="4.6" fill="none">
+    <circle cx="24" cy="24" r="6.4"/>
+    <circle cx="40" cy="24" r="6.4"/>
+    <path d="M30.4 24 L33.6 24"/>
+  </g>
+  <!-- Page over the mouth, wider than the face, dog-ear + one text line -->
+  <rect x="16" y="33" width="32" height="12" rx="2" fill="#faf7f0" stroke="#2e3a46" stroke-width="2.4"/>
+  <path d="M44 33 L48 33 L48 37 Z" fill="#2e3a46"/>
+  <rect x="21" y="37" width="16" height="2.6" rx="1.3" fill="#2e3a46"/>
+  <!-- Roller with end caps -->
+  <rect x="8" y="43" width="48" height="6" rx="3" fill="#faf7f0"/>
+  <rect x="7" y="41" width="4" height="10" rx="2" fill="#faf7f0"/>
+  <rect x="53" y="41" width="4" height="10" rx="2" fill="#faf7f0"/>
+  <!-- Keyboard -->
+  <rect x="12" y="51" width="40" height="9" rx="3" fill="#faf7f0"/>
+  <g fill="#2e3a46">
+    <circle cx="22" cy="55.5" r="2"/>
+    <circle cx="32" cy="55.5" r="2"/>
+    <circle cx="42" cy="55.5" r="2"/>
+  </g>
+</svg>
