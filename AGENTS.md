@@ -205,3 +205,43 @@ Releases are tag-driven; CI does the building. Steps:
   acp-assist-unified` (or `fr`, `pt`; regional variants use the base catalog).
   An explicit UI selection wins over this env var. Locale-aware date/number
   formatting remains future work; dates currently use the existing formatter.
+
+## Logo (new mark, 2026-12-27)
+
+- The user-facing mark is now the **Escribidore ape**: ink-slate rounded
+  badge (#2e3a46) with a cream (#faf7f0) ape in round glasses, peeking over
+  the page he is writing on (dog-ear + text lines), behind a typewriter
+  (roller with fallen-T end caps, carriage lever, trapezoid keyboard).
+  One ink colorway everywhere — per-app tints deliberately dropped (the
+  unified app always served one logo for all modes anyway).
+- Design source of truth: `design/logo-concepts/` (committed tooling —
+  scripts + master SVGs + colorways; `iterations/`, `exports/` and the
+  generated previews stay gitignored):
+  `generate.py` emits every variant from one artwork, `wire_up.py` copies
+  them into the repo slots, `render_icons.py` regenerates the committed
+  build icons. Re-run these after editing the master; never hand-edit the
+  generated SVGs under `apps/*/public/` or `docs/`.
+- Slots: `apps/{acp-assist,lyx,libreoffice,onlyoffice}/public/logo.svg`
+  (master badge; panel empty state renders it at 72px via messages.js) and
+  `public/favicon.svg` (simplified 64-grid cut; panel `index.html` uses it
+  for BOTH the favicon link and the 18px toolbar brand-mark). Rule: below
+  ~64px always use the simplified cut — the master turns to mush.
+- Build icons are COMMITTED for all four apps (`apps/*/build/icon.ico`,
+  `icon-256.png`, `icon-512.png`), rendered from the SVGs by
+  `design/logo-concepts/render_icons.py` (rsvg-convert + a Python ICO
+  writer; ICO entries <128px use the simplified artwork, larger entries
+  the master; per-app entry sizes preserved). LyX/LibreOffice `.gitignore`
+  uses `build/*` + negations so only the three icon files are tracked.
+  The old `scripts/generate-icon.ps1` (System.Drawing) pipeline was
+  RETIRED 2026-12-27: packaging on any OS (incl. Windows) uses the
+  committed icons, no Windows-only step remains (the original scripts
+  remain in git history).
+- Bridge icons: LO `scripts/generate-sidebar-icon.py` rewritten (PIL port of
+  the favicon geometry; the dark badge keeps the rule-41 light-deck-bar
+  contrast); OO `bridge-plugin/resources/icon.png` + `icon@2x.png`
+  re-rendered from the simplified cut. `apps/onlyoffice/spike/` probe icons
+  intentionally left on the old card.
+- `docs/logo-{lyx,libreoffice,onlyoffice}.svg` now hold the simplified cut
+  (the docs page shows them at 40px). `docs/logo-acp*.svg` is the ACP
+  project's own logo, used deliberately on the README/landing page — not
+  ours; do not "update" it to the Escribidore mark.

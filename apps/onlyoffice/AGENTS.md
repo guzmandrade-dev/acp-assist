@@ -696,3 +696,15 @@ example paths. NOTE: real in-editor behavior of the bridge
 under Euro-Office 9.3.8 is NOT yet live-verified (9.3.x vs our verified
 10.0.0.169) — re-run the spike bridge-server probes there before relying on
 it.
+
+## Logo swap (2026-12-27)
+
+- `public/logo.svg` replaced with the shared Escribidore ape badge (the
+  ONLYOFFICE-orange card variant is gone) and `public/favicon.svg` added.
+- Committed `build/icon.ico` / `icon-256.png` / `icon-512.png` regenerated
+  from the SVGs (ICO entries <128px use the simplified artwork, larger the
+  master; entry sizes kept at 16/24/32/48/64/128). Rendered with
+  `design/logo-concepts/render_icons.py` (rsvg-convert), not PIL.
+- `bridge-plugin/resources/icon.png` (40px) + `icon@2x.png` (80px)
+  re-rendered from the simplified cut. `spike/probe-plugin` icons left on
+  the old card intentionally (probe spike, not shipped).

@@ -1230,3 +1230,21 @@ Set-only semantics: values are never touched. New bridge mode
   `~/.config/LibreOffice ACP Assist/bridges/`, `/status` answered 401
   without and 200 with the bearer token. Killing soffice leaves a stale
   record that `discoverBridges()` drops on the next scan.
+
+## Logo swap (2026-12-27)
+
+- `public/logo.svg` replaced with the shared Escribidore ape badge (the
+  LibreOffice-green card variant is gone) and `public/favicon.svg` added
+  (simplified cut; panel `index.html` uses it for the favicon + 18px
+  toolbar brand-mark; empty state still uses `logo.svg` at 72px).
+- Build icons are now COMMITTED (`build/icon.ico` 16/32/48/64/256 entries,
+  `icon-256.png`, `icon-512.png`) via `design/logo-concepts/render_icons.py`;
+  `.gitignore` tracks only those three files under `build/`. The
+  `scripts/generate-icon.ps1` pipeline is RETIRED (supersedes the ps1
+  pipeline in the 2026-10 packaging notes above); `npm run package` on any
+  OS uses the committed icons.
+- `scripts/generate-sidebar-icon.py` rewritten as a PIL port of the
+  favicon.svg geometry (rings drawn as outer+inner ellipses because PIL
+  strokes inward while SVG centers them). Ran clean here; `extension/icon.png`
+  regenerated at 32px — the dark badge keeps the rule-41 light-deck-bar
+  contrast automatically.

@@ -2053,3 +2053,19 @@ SSE frames (`frame` hook: tagNote, applied with adjusted target2).
   uncaught exception, failing the whole vitest run despite all tests
   passing. `child.stdin.on('error', () => {})` now swallows it; the exit
   code still decides the outcome.
+
+## Logo swap (2026-12-27)
+
+- `public/logo.svg` replaced with the shared Escribidore ape badge (one ink
+  colorway everywhere; the LyX-blue card variant is gone) and
+  `public/favicon.svg` added (simplified cut; panel `index.html` now uses it
+  for the favicon link + 18px toolbar brand-mark; the empty state still uses
+  `logo.svg` at 72px).
+- Build icons are now COMMITTED (`build/icon.ico` with 16/32/48/64/256
+  entries, `icon-256.png`, `icon-512.png`), rendered from the SVGs via
+  `design/logo-concepts/render_icons.py`; `.gitignore` tracks only those
+  three files under `build/` (`build/*` + negations). The
+  `scripts/generate-icon.ps1` (System.Drawing) pipeline is RETIRED — this
+  supersedes the ps1-based icon pipeline in the 2026-10 packaging notes
+  above. `npm run package` on any OS (incl. Windows) uses the committed
+  icons; no Windows-only step remains.
