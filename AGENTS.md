@@ -60,7 +60,9 @@ Releases are tag-driven; CI does the building. Steps:
    `assets` job rebuilding the LO bridge .oxt and ONLYOFFICE .plugin, a
    3-OS `build` matrix packaging ONLY the unified app (`apps/acp-assist`)
    per OS (nsis Setup on Windows, dmg/zip on macOS, AppImage on Linux;
-   icons regenerated on the Windows runner), and a
+   icons are committed in `apps/acp-assist/build/` and passed to the build
+   jobs as an artifact — the assets job uploads them, each build job
+   downloads them before packaging), and a
    `release` job that publishes a DRAFT GitHub Release
    (`softprops/action-gh-release`, `draft: false` (published directly so the in-app updater's `releases/latest` check can see them), generated notes) with
    all artifacts incl. the bridge .oxt/.plugin. Verify on GitHub after the
