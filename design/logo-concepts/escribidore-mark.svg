@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Escribidore">
+  <defs>
+    <mask id="escribidore-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+      <rect x="0" y="0" width="256" height="256" fill="black"/>
+      <g transform="translate(0,-12)">
+        <!-- keep: glyph shapes in white -->
+        <g fill="white">
+          <circle cx="62" cy="126" r="18"/>
+          <circle cx="194" cy="126" r="18"/>
+          <path d="M128 66 C 158 66 184 88 184 118 C 184 146 160 166 128 166 C 96 166 72 146 72 118 C 72 88 98 66 128 66 Z"/>
+          <rect x="72" y="146" width="112" height="40" rx="6"/>
+          <rect x="40" y="178" width="176" height="14" rx="7"/>
+          <rect x="39" y="172" width="10" height="26" rx="5"/>
+          <rect x="207" y="172" width="10" height="26" rx="5"/>
+          <circle cx="27" cy="161" r="6.5"/>
+          <path d="M77 201 L179 201 L195 227 L61 227 Z" stroke="white" stroke-width="10" stroke-linejoin="round"/>
+        </g>
+        <path d="M46 186 L30 166" stroke="white" stroke-width="7" stroke-linecap="round"/>
+        <!-- cut: details in black -->
+        <g fill="black">
+          <circle cx="62" cy="126" r="7.5"/>
+          <circle cx="194" cy="126" r="7.5"/>
+          <circle cx="102" cy="112" r="5"/>
+          <circle cx="154" cy="112" r="5"/>
+          <circle cx="121" cy="138" r="3.5"/>
+          <circle cx="135" cy="138" r="3.5"/>
+          <path d="M170 146 L184 146 L184 160 Z"/>
+          <rect x="86" y="158" width="60" height="6" rx="3"/>
+          <rect x="86" y="170" width="42" height="6" rx="3"/>
+          <circle cx="88" cy="207" r="5"/>
+          <circle cx="110" cy="207" r="5"/>
+          <circle cx="132" cy="207" r="5"/>
+          <circle cx="154" cy="207" r="5"/>
+          <circle cx="176" cy="207" r="5"/>
+          <circle cx="99" cy="219" r="5"/>
+          <circle cx="121" cy="219" r="5"/>
+          <circle cx="143" cy="219" r="5"/>
+          <circle cx="165" cy="219" r="5"/>
+          <rect x="110" y="226" width="36" height="5" rx="2.5"/>
+        </g>
+        <g stroke="black" fill="none">
+          <circle cx="100" cy="106" r="19" stroke-width="8.5"/>
+          <circle cx="156" cy="106" r="19" stroke-width="8.5"/>
+          <path d="M119 106 L137 106" stroke-width="8.5"/>
+          <!-- page outline, only where visible (bottom hides behind roller) -->
+          <path d="M72 178 V152 Q72 146 78 146 H178 Q184 146 184 152 V178" stroke-width="5"/>
+        </g>
+      </g>
+    </mask>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" fill="currentColor" mask="url(#escribidore-cut)"/>
+</svg>

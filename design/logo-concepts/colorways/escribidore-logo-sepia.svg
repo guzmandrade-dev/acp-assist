@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Escribidore">
+  <!-- Badge -->
+  <rect x="0" y="0" width="256" height="256" rx="56" fill="#4b3a2f"/>
+  <g transform="translate(0,-12)">
+    <!-- Ears -->
+    <circle cx="62" cy="126" r="18" fill="#faf7f0"/>
+    <circle cx="194" cy="126" r="18" fill="#faf7f0"/>
+    <circle cx="62" cy="126" r="7.5" fill="#4b3a2f"/>
+    <circle cx="194" cy="126" r="7.5" fill="#4b3a2f"/>
+
+    <!-- Head -->
+    <path d="M128 66 C 158 66 184 88 184 118 C 184 146 160 166 128 166 C 96 166 72 146 72 118 C 72 88 98 66 128 66 Z" fill="#faf7f0"/>
+
+    <!-- Glasses: rings + bridge -->
+    <g stroke="#4b3a2f" stroke-width="8.5" fill="none">
+      <circle cx="100" cy="106" r="19"/>
+      <circle cx="156" cy="106" r="19"/>
+      <path d="M119 106 L137 106"/>
+    </g>
+    <!-- Eyes, looking down at the page -->
+    <circle cx="102" cy="112" r="5" fill="#4b3a2f"/>
+    <circle cx="154" cy="112" r="5" fill="#4b3a2f"/>
+
+    <!-- Nostrils -->
+    <circle cx="121" cy="138" r="3.5" fill="#4b3a2f"/>
+    <circle cx="135" cy="138" r="3.5" fill="#4b3a2f"/>
+
+    <!-- Page in front of the mouth: dog-ear + two text lines -->
+    <rect x="72" y="146" width="112" height="40" rx="6" fill="#faf7f0" stroke="#4b3a2f" stroke-width="5"/>
+    <path d="M170 146 L184 146 L184 160 Z" fill="#4b3a2f"/>
+    <rect x="86" y="158" width="60" height="6" rx="3" fill="#4b3a2f"/>
+    <rect x="86" y="170" width="42" height="6" rx="3" fill="#4b3a2f"/>
+
+    <!-- Roller bar with fallen-T end caps -->
+    <rect x="40" y="178" width="176" height="14" rx="7" fill="#faf7f0"/>
+    <rect x="39" y="172" width="10" height="26" rx="5" fill="#faf7f0"/>
+    <rect x="207" y="172" width="10" height="26" rx="5" fill="#faf7f0"/>
+
+    <!-- Carriage return lever (fallen T) -->
+    <path d="M46 186 L30 166" stroke="#faf7f0" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="27" cy="161" r="6.5" fill="#faf7f0"/>
+
+    <!-- Keyboard: trapezoid, corners rounded via round-join stroke -->
+    <path d="M77 201 L179 201 L195 227 L61 227 Z" fill="#faf7f0" stroke="#faf7f0" stroke-width="10" stroke-linejoin="round"/>
+    <g fill="#4b3a2f">
+      <circle cx="88" cy="207" r="5"/>
+      <circle cx="110" cy="207" r="5"/>
+      <circle cx="132" cy="207" r="5"/>
+      <circle cx="154" cy="207" r="5"/>
+      <circle cx="176" cy="207" r="5"/>
+      <circle cx="99" cy="219" r="5"/>
+      <circle cx="121" cy="219" r="5"/>
+      <circle cx="143" cy="219" r="5"/>
+      <circle cx="165" cy="219" r="5"/>
+    </g>
+    <rect x="110" y="226" width="36" height="5" rx="2.5" fill="#4b3a2f"/>
+  </g>
+</svg>

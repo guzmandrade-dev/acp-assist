@@ -29,3 +29,10 @@ Thumbs.db# ONLYOFFICE packaged plugin artifact (built by Compress-Archive)
 packages/panel/locales/*.mjs
 packages/panel/public/locales/
 packages/panel/public/vendor/
+
+# Logo design tooling scratch (design/logo-concepts scripts + masters are committed)
+design/logo-concepts/iterations/
+design/logo-concepts/exports/
+design/logo-concepts/preview.html
+design/logo-concepts/preview-auto-dark.svg
+design/logo-concepts/__pycache__/
