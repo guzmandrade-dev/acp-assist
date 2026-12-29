@@ -312,3 +312,30 @@ jobs:
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Prune releases older than the 10 newest immediately after publishing.
+      # Done here rather than via a `release` event trigger: events caused by
+      # GITHUB_TOKEN never start new workflow runs, so a release published by
+      # this job would never fire release-retention.yml (which remains as the
+      # manual + daily-schedule backstop).
+      - name: Prune releases older than the 10 newest
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        with:
+          script: |
+            const KEEP = 10;
+            const { owner, repo } = context.repo;
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+            const published = releases
+              .filter((r) => !r.draft)
+              .sort((a, b) => new Date(b.published_at) - new Date(a.published_at));
+            const keepIds = new Set(published.slice(0, KEEP).map((r) => r.id));
+            for (const r of published) {
+              if (keepIds.has(r.id)) continue;
+              await github.rest.repos.deleteRelease({ owner, repo, release_id: r.id });
+              console.log(`Deleted old release ${r.tag_name}`);
+            }
+            console.log(`Retention done: kept ${Math.min(KEEP, published.length)} newest releases`);

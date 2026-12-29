@@ -65,8 +65,14 @@ Releases are tag-driven; CI does the building. Steps:
    downloads them before packaging), and a
    `release` job that publishes a DRAFT GitHub Release
    (`softprops/action-gh-release`, `draft: false` (published directly so the in-app updater's `releases/latest` check can see them), generated notes) with
-   all artifacts incl. the bridge .oxt/.plugin. Verify on GitHub after the
-   tag push; the workflow run is the gate.
+   all artifacts incl. the bridge .oxt/.plugin, generates `checksums.txt`
+   (SHA-256 of every asset, verified by the in-app updater before opening a
+   download), and prunes releases older than the 10 newest immediately
+   after publishing. Verify on GitHub after the tag push; the workflow run
+   is the gate. (Releases published via GITHUB_TOKEN never fire the
+   `release` event, so the pruning lives in this job;
+   `.github/workflows/release-retention.yml` remains as the manual +
+   daily-schedule backstop.)
 
 ## Local leftovers
 

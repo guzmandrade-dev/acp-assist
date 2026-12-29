@@ -2,12 +2,20 @@ name: Release retention
 
 # Keeps only the 10 newest published releases; older releases (notes +
 # download assets) are deleted. Git tags are intentionally kept: the build
-# workflow is tag-driven and old tags are harmless. Runs after every new
-# release is published; can also be triggered manually (workflow_dispatch).
+# workflow is tag-driven and old tags are harmless.
+#
+# Trigger note: releases published by CI (build.yml's release job, via
+# GITHUB_TOKEN) do NOT fire the `release` event — token-triggered events
+# never start workflow runs. The build job therefore prunes directly after
+# publishing (see build.yml, "Prune releases older than the 10 newest");
+# this workflow is the manual + daily-schedule backstop, and also fires for
+# releases published by hand from the UI.
 
 on:
   release:
     types: [published]
+  schedule:
+    - cron: '23 4 * * *' # daily 04:23 UTC backstop
   workflow_dispatch:
 
 permissions:
