@@ -294,6 +294,16 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      # checksums.txt ships as a release asset so the in-app updater can
+      # verify a downloaded installer before opening it (SHA-256, sha256sum
+      # format; the leading ./ is stripped so names match release assets).
+      - name: Generate release checksums
+        shell: bash
+        run: |
+          cd artifacts
+          find . -type f ! -name checksums.txt -print0 | sort -z | xargs -0 -r sha256sum | sed 's| \./| |' > checksums.txt
+          cat checksums.txt
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3
         with:

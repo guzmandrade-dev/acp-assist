@@ -83,7 +83,7 @@ async function downloadUpdate(status) {
     }
   });
   try {
-    const result = await electronApi().downloadUpdate(asset);
+    const result = await electronApi().downloadUpdate();
     if (result && result.ok && result.path) {
       setStatusText(t('update.downloaded', 'downloaded — run it to install, then restart the app'));
       showAction(t('update.openDownloaded', 'Open downloaded file'), () => {

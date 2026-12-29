@@ -12,9 +12,8 @@ contextBridge.exposeInMainWorld('electron', {
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:version'),
   /** Check GitHub for a newer published release; resolves to the status. */
   checkForUpdates: (): Promise<unknown> => ipcRenderer.invoke('updater:check'),
-  /** Download the given release asset; resolves to { ok, path?, error? }. */
-  downloadUpdate: (asset: { name: string; url: string }): Promise<unknown> =>
-    ipcRenderer.invoke('updater:download', asset),
+  /** Download the update asset from the last check (chosen main-side); resolves to { ok, path?, error? }. */
+  downloadUpdate: (): Promise<unknown> => ipcRenderer.invoke('updater:download'),
   /** Open the downloaded installer/disk image (only the downloaded file). */
   openPath: (p: string): Promise<string | null> => ipcRenderer.invoke('shell:open-path', p),
   /** Open an external https URL (e.g. the GitHub releases page). */

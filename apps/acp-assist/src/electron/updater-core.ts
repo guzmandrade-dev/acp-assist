@@ -157,3 +157,27 @@ export async function fetchLatestRelease(
   if (!res.ok) throw new Error(`GitHub releases API: ${res.status} ${res.statusText}`);
   return (await res.json()) as GhRelease;
 }
+
+/** Name of the checksums asset the release job publishes (sha256sum format). */
+export const CHECKSUMS_ASSET = 'checksums.txt';
+
+/** Find the checksums asset in a release's asset list, when present. */
+export function findChecksumsAsset(
+  assets: { name: string; browser_download_url: string }[],
+): { name: string; url: string } | null {
+  const found = assets.find((a) => a.name === CHECKSUMS_ASSET);
+  return found ? { name: found.name, url: found.browser_download_url } : null;
+}
+
+/**
+ * Parse `sha256sum` output ("<64 hex>  <name>" / "<64 hex> *<name>" lines)
+ * into a lowercase name -> hex map. Lines that do not match are ignored.
+ */
+export function parseChecksums(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const line of text.split('\n')) {
+    const m = /^([0-9a-fA-F]{64}) [ *](.+)$/.exec(line.trim());
+    if (m?.[1] && m[2]) out.set(m[2], m[1].toLowerCase());
+  }
+  return out;
+}

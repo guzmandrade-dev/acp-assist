@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCheckResult,
   compareVersions,
+  findChecksumsAsset,
   normalizeVersion,
+  parseChecksums,
   pickAsset,
   type GhRelease,
 } from '../src/electron/updater-core.js';
@@ -103,5 +105,41 @@ describe('buildCheckResult', () => {
     const r = buildCheckResult('1.16.0', { ...release, assets: [ASSETS[5]!] }, 'darwin');
     expect(r.updateAvailable).toBe(true);
     expect(r.assetSkipReason).toBe('no-match');
+  });
+});
+
+describe('findChecksumsAsset', () => {
+  it('finds the checksums asset when the release publishes one', () => {
+    const assets = [
+      ...ASSETS,
+      { name: 'checksums.txt', browser_download_url: 'https://x/checksums.txt', size: 500 },
+    ];
+    expect(findChecksumsAsset(assets)).toEqual({ name: 'checksums.txt', url: 'https://x/checksums.txt' });
+  });
+
+  it('returns null when the release has no checksums asset', () => {
+    expect(findChecksumsAsset(ASSETS)).toBeNull();
+  });
+});
+
+describe('parseChecksums', () => {
+  it('parses sha256sum text and binary-mode lines, ignoring junk', () => {
+    const text = [
+      'a'.repeat(64) + '  Escribidore Setup 1.17.0.exe',
+      'b'.repeat(64) + ' *Escribidore-1.17.0.dmg',
+      '',
+      'not a checksum line',
+      'c'.repeat(63) + '  too-short.hex',
+    ].join('\n');
+    const map = parseChecksums(text);
+    expect(map.get('Escribidore Setup 1.17.0.exe')).toBe('a'.repeat(64));
+    expect(map.get('Escribidore-1.17.0.dmg')).toBe('b'.repeat(64));
+    expect(map.size).toBe(2);
+  });
+
+  it('lowercases hex and handles CRLF line endings', () => {
+    const hex = 'ABCDEF' + '0'.repeat(58);
+    const map = parseChecksums(hex + '  App.AppImage\r\n');
+    expect(map.get('App.AppImage')).toBe(hex.toLowerCase());
   });
 });
