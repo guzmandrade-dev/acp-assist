@@ -270,7 +270,7 @@ export function normalizeMarkupBlock(block: string): string {
   const live = stripTrackedDeletions(block);
   return live
     .split(/\r?\n/)
-    .map((line) => line.replace(/\s+$/, ''))
+    .map((line) => line.trimEnd()) // linear; /\s+$/ backtracks quadratically on long whitespace runs (code-scanning #144)
     .filter((line) => line.length > 0 && !CHANGE_MARKER_RE.test(line))
     .join('\n');
 }

@@ -711,6 +711,14 @@ describe('splitTopLevelLayouts / normalizeMarkupBlock', () => {
     expect(a).toBe(b);
   });
 
+  it('strips trailing tabs and unicode spaces per line (trimEnd semantics)', () => {
+    // Code-scanning #144: the per-line strip must stay linear (trimEnd), not
+    // a backtracking regex — semantics unchanged.
+    const a = normalizeMarkupBlock('\\begin_layout Standard\nHi\t \u00a0\nthere.\n');
+    const b = normalizeMarkupBlock('\\begin_layout Standard\nHi\nthere.');
+    expect(a).toBe(b);
+  });
+
   it('strips change-tracking markers when normalizing (tracked paste == plain paste)', () => {
     // With change tracking ON, LyX wraps pasted content in change_inserted —
     // the saved file block must still compare equal to the pasted payload block.
