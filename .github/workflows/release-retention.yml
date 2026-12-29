@@ -1,0 +1,45 @@
+name: Release retention
+
+# Keeps only the 10 newest published releases; older releases (notes +
+# download assets) are deleted. Git tags are intentionally kept: the build
+# workflow is tag-driven and old tags are harmless. Runs after every new
+# release is published; can also be triggered manually (workflow_dispatch).
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete all but the 10 newest releases
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        with:
+          script: |
+            const KEEP = 10;
+            const { owner, repo } = context.repo;
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+            const published = releases
+              .filter((r) => !r.draft)
+              .sort((a, b) => new Date(b.published_at) - new Date(a.published_at));
+            const keepIds = new Set(published.slice(0, KEEP).map((r) => r.id));
+            for (const release of published) {
+              if (keepIds.has(release.id)) continue;
+              await github.rest.repos.deleteRelease({
+                owner,
+                repo,
+                release_id: release.id,
+              });
+              console.log(`Deleted old release ${release.tag_name}`);
+            }
+            console.log(`Retention done: kept ${Math.min(KEEP, published.length)} newest releases`);
