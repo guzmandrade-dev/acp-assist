@@ -317,7 +317,12 @@ export function findMarkupProblems(body: string): string[] {
         'property — see the INCLUDE section of the cheat-sheet.',
     );
   }
-  const latexIncludeOnInsetLine = /\\begin_inset[^\n]*\\(?:include|input)\s*\{/.exec(body);
+  // Code-scanning #153: the gap is bounded ({0,200}) so the scan stays
+  // linear — an unbounded [^\n]* backtracked quadratically on a pathological
+  // single line with many \begin_inset and a near-miss \include. Realistic
+  // bad markup has the \include{...} right next to the \begin_inset
+  // (live-observed 2026-12-26), so 200 chars loses nothing.
+  const latexIncludeOnInsetLine = /\\begin_inset[^\n]{0,200}\\(?:include|input)\s*\{/.exec(body);
   if (latexIncludeOnInsetLine) {
     problems.push(
       'A LaTeX \\include{...}/\\input{...} command appears on a \\begin_inset line. ' +

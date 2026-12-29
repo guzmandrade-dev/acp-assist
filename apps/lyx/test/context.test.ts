@@ -173,6 +173,29 @@ describe('findMarkupProblems', () => {
     ].join('\n');
     expect(findMarkupProblems(ert)).toEqual([]);
   });
+
+  it('still flags a raw \\include{...} near the begin_inset line (bounded gap, #153)', () => {
+    // The gap bound ({0,200}) must not lose realistic detections: the
+    // live-observed bad markup had the \include right next to \begin_inset.
+    const bad = [
+      '\\begin_layout Standard',
+      '\\begin_inset CommandInset ref \\input{chap.lyx}',
+      '\\end_layout',
+    ].join('\n');
+    expect(findMarkupProblems(bad).some((p) => p.includes('CommandInset include'))).toBe(true);
+  });
+
+  it('stays linear on a pathological single line with many begin_inset (#153)', () => {
+    // The old unbounded [^\n]* backtracked over every start position of this
+    // line (quadratic, seconds); the bounded gap scans at most 200 chars per
+    // position. The near-miss \includeX at the end forces full backtracking
+    // on the old regex.
+    const line = '\\begin_inset '.repeat(8000) + '\\includeX';
+    const body = '\\begin_layout Standard\n' + line + '\n\\end_layout';
+    const start = Date.now();
+    findMarkupProblems(body);
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
 });
 
 describe('findMarkupProblems — spaces around inline insets', () => {
