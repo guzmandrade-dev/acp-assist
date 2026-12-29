@@ -247,3 +247,33 @@ Releases are tag-driven; CI does the building. Steps:
   (the docs page shows them at 40px). `docs/logo-acp*.svg` is the ACP
   project's own logo, used deliberately on the README/landing page — not
   ours; do not "update" it to the Escribidore mark.
+
+## Code scanning alerts (added 2026-12-29)
+
+- Triage policy: the Security → Code scanning tab is kept meaningful — known
+  false positives and mitigated residuals are DISMISSED on GitHub with a
+  reason + comment (never left open). Comments are capped at 280 chars.
+  Alert numbers change when code moves (re-analysis closes and reopens them
+  at new lines), so re-list open alerts before dismissing anything.
+- `.github/workflows/code-scanning-gate.yml` is the tripwire: it runs after
+  every Security Scanning run on main and daily at 03:17 UTC, and FAILS when
+  any alert is open on refs/heads/main. A gate failure means NEW alerts need
+  triage — fix them or dismiss with a comment; the gate is not flaky. (SARIF
+  processing can lag the scan run by minutes, so the daily schedule is the
+  backstop, and the first run after a fix may fail once while CodeQL catches
+  up.)
+- When working on features/updates, check
+  https://github.com/guzmandrade-dev/acp-assist/security/code-scanning for
+  new alerts and triage them. One-time setup for notifications: repo →
+  Watch → Custom → Security alerts.
+- 2026-12-29 triage (31 alerts): the REAL/HARDENING findings were fixed in
+  f8d55d4..b899e8b plus the #153 regex bound (groups.ts include-filename
+  validation via isSafeIncludeName; updater IPC hardening + release
+  checksums; lyx-mcp/context.ts quadratic regexes). CodeQL still flags some
+  already-fixed flows because it cannot see custom sanitizers — those
+  residuals are dismissed with comments pointing at the fixing commits.
+- Watch items if the companion server's exposure ever changes (today:
+  127.0.0.1 bind + bearer token + loopback Host guard): the PDF review
+  route's `body.path` has only an extension check (packages/core/src/pdf.ts;
+  copy the allowlist pattern from pdf-backend.ts), groups.ts directory-scan
+  inputs, and the save-consent `body.path` flow.

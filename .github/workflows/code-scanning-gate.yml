@@ -1,0 +1,61 @@
+name: Code scanning gate
+
+# Tripwire for NEW code-scanning alerts: runs after every Security Scanning
+# run on main and once daily (SARIF processing can lag the run by minutes,
+# so the schedule is the backstop). Fails when any alert is OPEN on
+# refs/heads/main — known false positives are dismissed on GitHub with a
+# reason + comment (dismissed alerts are not open), so a failure means
+# something new needs triage. A failed run notifies watchers instead of
+# letting alerts sit unnoticed in the Security tab.
+# See AGENTS.md ("Code scanning alerts").
+
+on:
+  workflow_run:
+    workflows: ["Security Scanning"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *' # daily 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: read # read the code-scanning alerts API
+
+jobs:
+  gate:
+    # If Security Scanning itself failed, its failure already notifies;
+    # gating on stale alert state would only add noise. The daily schedule
+    # still checks regardless.
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail on open code-scanning alerts (main)
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const alerts = await github.paginate(github.rest.codeScanning.listAlertsForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              ref: 'refs/heads/main',
+              per_page: 100,
+            });
+            if (alerts.length === 0) {
+              console.log('Code scanning gate: no open alerts on main.');
+              return;
+            }
+            for (const a of alerts) {
+              const loc = a.most_recent_instance && a.most_recent_instance.location;
+              console.log(
+                `#${a.number} [${(a.rule && a.rule.security_severity_level) || 'note'}] ` +
+                  `${a.rule.id} — ${loc ? loc.path + ':' + loc.start_line : '?'}`,
+              );
+            }
+            core.setFailed(
+              `${alerts.length} open code-scanning alert(s) on main. ` +
+                `Triage: https://github.com/${owner}/${repo}/security/code-scanning ` +
+                `(fix, or dismiss with a reason + comment — see AGENTS.md)`,
+            );
