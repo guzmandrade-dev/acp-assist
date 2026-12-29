@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { LyxService } from '../src/service.js';
+import { LyxService, stripTrailingNewlines } from '../src/service.js';
 import { buildDocumentContext, topLevelBlockRanges } from 'lyx-acp-assist/context';
 
 const docText = (paragraphs: string[]) =>
@@ -192,5 +192,29 @@ describe('LyxService', () => {
     expect(await svc.readParagraph(1)).toContain('alpha');
 
     await expect(svc.useDocument('/nonexistent/nope.lyx')).rejects.toThrow(/No such file/);
+  });
+});
+
+describe('stripTrailingNewlines (code-scanning #150)', () => {
+  it('preserves the old /\r?\n+$/ semantics exactly', () => {
+    expect(stripTrailingNewlines('')).toBe('');
+    expect(stripTrailingNewlines('abc')).toBe('abc');
+    expect(stripTrailingNewlines('abc\n')).toBe('abc');
+    expect(stripTrailingNewlines('abc\r\n')).toBe('abc');
+    expect(stripTrailingNewlines('abc\n\n')).toBe('abc');
+    expect(stripTrailingNewlines('abc\r\n\r\n')).toBe('abc\r\n');
+    expect(stripTrailingNewlines('abc\n\r\n')).toBe('abc\n');
+    expect(stripTrailingNewlines('abc\r')).toBe('abc\r'); // a lone trailing \r stays
+    expect(stripTrailingNewlines('abc\n\r')).toBe('abc\n\r');
+  });
+
+  it('stays linear on a pathological mid-string newline run', () => {
+    // The old regex backtracked over every start position of this run
+    // (quadratic, seconds at 100k newlines); the linear scan reads only the
+    // suffix, so this returns instantly.
+    const body = 'x' + '\n'.repeat(200_000) + 'y';
+    const start = Date.now();
+    expect(stripTrailingNewlines(body)).toBe(body);
+    expect(Date.now() - start).toBeLessThan(2000);
   });
 });

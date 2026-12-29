@@ -38,6 +38,21 @@ export interface ApplyEditResult {
 
 const UNDO_CAP = 50;
 
+/**
+ * Strip the trailing newline run of an agent-supplied lyx body — the same
+ * suffix `/\r?\n+$/` used to remove, but computed linearly: that regex
+ * backtracks quadratically on a long run of newlines followed by other text
+ * (code-scanning #150), and the body arrives straight from the tool call.
+ * Semantics preserved exactly, edge cases included (a lone trailing `\r`
+ * stays; `\n\r\n` loses only the final `\r\n`).
+ */
+export function stripTrailingNewlines(body: string): string {
+  let end = body.length;
+  while (end > 0 && body.charCodeAt(end - 1) === 10) end--; // the \n run
+  if (end < body.length && end > 0 && body.charCodeAt(end - 1) === 13) end--; // one \r before it
+  return body.slice(0, end);
+}
+
 export class LyxService {
   private readonly client: LyxServerClient;
   private readonly undoStack: { path: string; raw: string }[] = [];
@@ -170,7 +185,7 @@ export class LyxService {
     const lines = raw.split('\n');
     const ranges = topLevelBlockRanges(lines);
     const idx = action === 'insert-top' ? 0 : target - 1;
-    const bodyLines = input.body.replace(/\r?\n+$/, '').split('\n');
+    const bodyLines = stripTrailingNewlines(input.body).split('\n');
     if (ranges.length === 0) {
       // Empty document (same fix as the app, commit 779939d): the body holds
       // only a truly empty shell, which the splice scan skips, so there is no
