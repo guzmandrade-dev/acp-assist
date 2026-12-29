@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   createGroupResolver,
+  isSafeIncludeName,
   normalizeLyxPath,
   parseIncludeFilenames,
   type GroupResolver,
@@ -299,5 +300,60 @@ describe('createGroupResolver.findMember', () => {
     if (!amb.ok) expect(amb.error).toContain('several');
     // The relative form disambiguates.
     expect(memberOf(resolver.findMember(group, 'two/dup.lyx')).name).toBe('two/dup.lyx');
+  });
+});
+
+describe('include filename safety (code-scanning #154/#155/#159)', () => {
+  it('accepts plain relative names, rejects absolute/drive-qualified/.. names', () => {
+    expect(isSafeIncludeName('child-a.lyx')).toBe(true);
+    expect(isSafeIncludeName('sub/child-b.lyx')).toBe(true);
+    expect(isSafeIncludeName('./child.lyx')).toBe(true);
+    expect(isSafeIncludeName('..child.lyx')).toBe(true); // a filename, not a parent segment
+    expect(isSafeIncludeName('')).toBe(false);
+    expect(isSafeIncludeName('/etc/passwd')).toBe(false);
+    expect(isSafeIncludeName('\\etc\\passwd')).toBe(false);
+    expect(isSafeIncludeName('\\\\server\\share\\x.lyx')).toBe(false);
+    expect(isSafeIncludeName('C:\\x.lyx')).toBe(false);
+    expect(isSafeIncludeName('C:/x.lyx')).toBe(false);
+    expect(isSafeIncludeName('C:x.lyx')).toBe(false); // drive-relative
+    expect(isSafeIncludeName('../secret.lyx')).toBe(false);
+    expect(isSafeIncludeName('..\\secret.lyx')).toBe(false);
+    expect(isSafeIncludeName('a/../../b.lyx')).toBe(false);
+    expect(isSafeIncludeName('sub/../x.lyx')).toBe(false);
+  });
+
+  it('resolve() skips unsafe includes, so a malicious document cannot pull in outside files', async () => {
+    const dir = await makeDir();
+    const outsideDir = await makeDir();
+    const secret = await writeDoc(outsideDir, 'secret.lyx', paragraph('secret'));
+    const master = await writeDoc(
+      dir,
+      'master.lyx',
+      paragraph('Master') +
+        includeInset('child-a.lyx') +
+        includeInset(`../${path.basename(outsideDir)}/secret.lyx`) +
+        includeInset('/etc/passwd') +
+        includeInset('C:/Windows/win.ini'),
+    );
+    const childA = await writeDoc(dir, 'child-a.lyx', paragraph('A'));
+
+    const group = await createGroupResolver().resolve(master);
+    expect(group).not.toBeNull();
+    expect(group!.members.map((m) => m.path).sort()).toEqual(
+      [master, childA].map(normalizeLyxPath).sort(),
+    );
+    expect(group!.members.some((m) => m.path === normalizeLyxPath(secret))).toBe(false);
+  });
+
+  it('a document whose only include is unsafe stands alone (no group)', async () => {
+    const dir = await makeDir();
+    const outsideDir = await makeDir();
+    await writeDoc(outsideDir, 'secret.lyx', paragraph('secret'));
+    const master = await writeDoc(
+      dir,
+      'master.lyx',
+      includeInset(`../${path.basename(outsideDir)}/secret.lyx`),
+    );
+    expect(await createGroupResolver().resolve(master)).toBeNull();
   });
 });

@@ -99,6 +99,20 @@ export function parseIncludeFilenames(raw: string): string[] {
   return out;
 }
 
+/**
+ * Whether an include `filename "..."` value may be resolved against the
+ * including file's directory. Rejects rooted/UNC/drive-qualified names and
+ * any `..` segment: a malicious .lyx document must not make the app stat or
+ * read paths outside the document tree (code-scanning #154/#155/#159).
+ * Rejected includes simply do not join the group.
+ */
+export function isSafeIncludeName(name: string): boolean {
+  if (name.length === 0) return false;
+  if (name.startsWith('/') || name.startsWith('\\')) return false;
+  if (/^[A-Za-z]:/.test(name)) return false;
+  return !name.split(/[\\/]/).includes('..');
+}
+
 /** Max upward walk when resolving the topmost master (nested masters). */
 const MAX_MASTER_DEPTH = 5;
 
@@ -124,9 +138,11 @@ export function createGroupResolver(): GroupResolver {
     } catch {
       return [];
     }
-    const includes = parseIncludeFilenames(raw).map((name) =>
-      normalizeLyxPath(path.resolve(path.dirname(norm), name)),
-    );
+    // Code-scanning #154/#155/#159: include filenames come from the document
+    // itself, so only names that stay inside the document tree are resolved.
+    const includes = parseIncludeFilenames(raw)
+      .filter(isSafeIncludeName)
+      .map((name) => normalizeLyxPath(path.resolve(path.dirname(norm), name)));
     fileCache.set(norm, { mtimeMs, includes });
     return includes;
   }
